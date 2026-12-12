@@ -1,6 +1,7 @@
 import io
 import os
 import pytest
+from app.core.config import settings
 from app.services.receipt_service import ReceiptService
 
 TEST_UPLOAD_DIR = ReceiptService.UPLOAD_DIR
@@ -9,6 +10,8 @@ TEST_UPLOAD_DIR = ReceiptService.UPLOAD_DIR
 def cleanup_upload_dir(tmp_path, monkeypatch):
     # Redirect upload dir to a tmp path for tests
     monkeypatch.setattr(ReceiptService, 'UPLOAD_DIR', str(tmp_path))
+    # user_settings.json may select a paid provider; never call it from tests
+    monkeypatch.setattr(settings, 'AI_PROVIDER', 'testing')
     os.makedirs(ReceiptService.UPLOAD_DIR, exist_ok=True)
     yield
     # cleanup handled by tmp_path
