@@ -1,14 +1,17 @@
+from __future__ import annotations
+
 import json
 import re
-from typing import Dict, List, Tuple
-
-import google.genai as genai
-from openai import OpenAI
+from typing import TYPE_CHECKING, Dict, List, Tuple
 
 from app.core.config import settings
-from app.core.prompts import BANK_CATEGORY_MAPPING_PROMPT
+from app.core.prompts import bank_category_mapping_prompt
 from app.utils.logger import get_logger
 from app.utils.bank_csv import BankCsvEntry
+
+if TYPE_CHECKING:
+    import google.genai as genai
+    from openai import OpenAI
 
 logger = get_logger(__name__)
 
@@ -104,6 +107,14 @@ def apply_recurring_mappings_to_entries(entries: List[BankCsvEntry]) -> None:
 
 
 def _parse_ai_json(content: str) -> List[dict]:
+    """Accepts {"mappings": [...]} (current prompt) or a bare array (older prompt / other models)."""
+    parsed = _load_ai_json(content)
+    if isinstance(parsed, dict):
+        parsed = parsed.get("mappings", [])
+    return parsed if isinstance(parsed, list) else []
+
+
+def _load_ai_json(content: str):
     raw = (content or '').strip()
     if raw.startswith('```json'):
         raw = raw[7:]
@@ -131,20 +142,24 @@ def _call_openai(client: OpenAI, payload: List[dict]) -> List[dict]:
     response = client.chat.completions.create(
         model=settings.OPENAI_MODEL,
         messages=[
-            {"role": "system", "content": BANK_CATEGORY_MAPPING_PROMPT},
+            {"role": "system", "content": bank_category_mapping_prompt()},
             {"role": "user", "content": json.dumps(payload)},
         ],
-        max_completion_tokens=600,
+        response_format={"type": "json_object"},
+        # 600 truncated the reply after ~10 of 50 rows. Room for 50 rows plus reasoning-model overhead; unused tokens are not billed.
+        max_completion_tokens=6000,
     )
 
-    content = response.choices[0].message.content or "[]"
-    return _parse_ai_json(content)
+    choice = response.choices[0]
+    if choice.finish_reason == "length":
+        raise ValueError("AI mapping was cut off before finishing; try again or use a smaller CSV")
+    return _parse_ai_json(choice.message.content or "[]")
 
 
 def _call_gemini(client: genai.Client, payload: List[dict]) -> List[dict]:
     response = client.models.generate_content(
         model=settings.GEMINI_MODEL,
-        contents=[BANK_CATEGORY_MAPPING_PROMPT, json.dumps(payload)]
+        contents=[bank_category_mapping_prompt(), json.dumps(payload)]
     )
 
     return _parse_ai_json(response.text or "[]")
@@ -165,10 +180,12 @@ def map_bank_categories(entries: List[BankCsvEntry]) -> Dict[int, str]:
     if provider == "openai":
         if not settings.OPENAI_API_KEY:
             raise ValueError("OPENAI_API_KEY is not configured")
+        from openai import OpenAI
         client_openai = OpenAI(api_key=settings.OPENAI_API_KEY)
     elif provider == "gemini":
         if not settings.GOOGLE_API_KEY:
             raise ValueError("GOOGLE_API_KEY is not configured")
+        import google.genai as genai
         client_gemini = genai.Client(api_key=settings.GOOGLE_API_KEY)
     else:
         raise ValueError("Unsupported AI provider for mapping")
@@ -194,9 +211,12 @@ def map_bank_categories(entries: List[BankCsvEntry]) -> Dict[int, str]:
             try:
                 row_id = int(item.get("id"))
                 category = str(item.get("category", "")).strip()
-                original_idx, entry = non_transfer[row_id - 1]
             except Exception:
                 continue
+            # Without this, id 0 would silently map the last row via non_transfer[-1].
+            if not 1 <= row_id <= len(non_transfer):
+                continue
+            original_idx, entry = non_transfer[row_id - 1]
 
             allowed = settings.INCOME_CATEGORIES if entry.entry_type == "income" else settings.EXPENSE_CATEGORIES
             if category not in allowed:

@@ -11,10 +11,10 @@ This directory contains the test suite for the **`XpenseTracker`** application. 
 
 ## Prerequisites
 
-Ensure you have the project dependencies installed, including `pytest` and `pytest-asyncio`.
+Install the runtime and test dependencies:
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 ```
 
 ## Running Tests

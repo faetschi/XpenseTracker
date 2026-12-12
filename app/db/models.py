@@ -10,7 +10,7 @@ class Expense(Base):
     __tablename__ = "expenses"
 
     id = Column(Integer, primary_key=True, index=True)
-    date = Column(Date, nullable=False)
+    date = Column(Date, nullable=False, index=True)
     category = Column(String(50), nullable=False)
     description = Column(Text, nullable=True)
     type = Column(String(20), default="expense", nullable=False)

@@ -1,32 +1,108 @@
+import asyncio
+
 from nicegui import ui
-from app.core.config import settings, USER_SETTINGS_PATH
-from app.ui.layout import theme
-import json
-import os
+from app.core.config import settings, save_user_settings
+from app.ui.layout import theme, page_title
+from app.ui.category_icons import ICON_CHOICES, PALETTE, category_style
+from app.services.llm_factory import check_ai_connection
+
+
+def edit_category_style(name: str, on_saved) -> None:
+    """Sheet to pick a category's symbol and color; saves immediately on Done."""
+    current_icon, current_color = category_style(name)
+    state = {'icon': current_icon, 'color': current_color}
+
+    with ui.dialog() as dialog, ui.card().classes('w-full max-w-md p-5 gap-3'):
+        def done():
+            styles = dict(settings.CATEGORY_STYLES or {})
+            styles[name] = dict(state)
+            settings.CATEGORY_STYLES = styles
+            save_user_settings({'CATEGORY_STYLES': styles})
+            on_saved()
+            dialog.close()
+
+        def reset():
+            styles = dict(settings.CATEGORY_STYLES or {})
+            styles.pop(name, None)
+            settings.CATEGORY_STYLES = styles
+            save_user_settings({'CATEGORY_STYLES': styles})
+            on_saved()
+            dialog.close()
+
+        with ui.row().classes('w-full items-center justify-between no-wrap'):
+            ui.button('Cancel', on_click=dialog.close).props('flat dense no-caps').classes('text-blue-600')
+            ui.label(name).classes('text-base font-semibold truncate')
+            ui.button('Done', on_click=done).props('flat dense no-caps').classes('text-blue-600')
+
+        with ui.row().classes('w-full justify-center py-2'):
+            preview = ui.icon(state['icon']).classes('xt-style-preview')
+
+        swatches = ui.element('div').classes('xt-swatches')
+        search = ui.input(placeholder='Search symbols').props('dense clearable debounce=200').classes('w-full')
+        with search.add_slot('prepend'):
+            ui.icon('search')
+        grid = ui.element('div').classes('xt-icon-grid')
+        with ui.row().classes('w-full items-center gap-2 no-wrap'):
+            custom = ui.input(placeholder='Or type any Material icon name').props('dense').classes('flex-1')
+            ui.link('Browse', 'https://fonts.google.com/icons?icon.set=Material+Icons', new_tab=True) \
+                .classes('text-blue-600 no-underline text-sm font-medium')
+        ui.button('Reset to default', on_click=reset).props('flat dense no-caps').classes('text-red-600 self-center')
+
+        def refresh_preview():
+            preview.name = state['icon']
+            preview.style(f'background:{state["color"]}')
+            draw_swatches()
+            draw_grid()
+
+        def pick_color(color):
+            state['color'] = color
+            refresh_preview()
+
+        def pick_icon(icon):
+            state['icon'] = icon
+            refresh_preview()
+
+        def draw_swatches():
+            swatches.clear()
+            with swatches:
+                for color in PALETTE:
+                    ui.element('button').classes('xt-swatch' + (' is-selected' if color == state['color'] else '')) \
+                        .style(f'background:{color}').props(f'type=button aria-label="Color {color}"') \
+                        .on('click', lambda _, c=color: pick_color(c))
+
+        def draw_grid():
+            needle = (search.value or '').strip().lower().replace(' ', '_')
+            grid.clear()
+            with grid:
+                for icon in [i for i in ICON_CHOICES if needle in i] or ICON_CHOICES:
+                    ui.button(icon=icon, on_click=lambda i=icon: pick_icon(i)) \
+                        .props(f'flat round aria-label="{icon}" title="{icon.replace("_", " ")}"') \
+                        .classes('xt-icon-choice' + (' is-selected' if icon == state['icon'] else ''))
+
+        search.on_value_change(lambda _: draw_grid())
+        custom.on('keydown.enter', lambda: custom.value and pick_icon(custom.value.strip().lower().replace(' ', '_')))
+        custom.on('blur', lambda: custom.value and pick_icon(custom.value.strip().lower().replace(' ', '_')))
+        refresh_preview()
+    dialog.open()
+
 
 class ListEditor:
-    sortable_loaded = False
-
-    def __init__(self, label, initial_items):
+    def __init__(self, label, initial_items, styled: bool = False):
         self.items = list(initial_items) # Copy
         self.label = label
+        self.styled = styled
         
     def render(self):
-        with ui.column().classes('w-full gap-2 p-2 border rounded-lg bg-gray-50'):
+        with ui.column().classes('w-full gap-2 p-3 rounded-xl bg-gray-50'):
             with ui.row().classes('w-full justify-between items-center'):
-                ui.label(self.label).classes('text-sm font-bold text-gray-600')
-                ui.label('Drag to reorder').classes('text-xs text-gray-400 italic')
+                ui.label(self.label).classes('text-sm font-semibold')
+                ui.label('Tap a symbol to change it · drag to reorder' if self.styled else 'Drag to reorder').classes('xt-caption')
             
             # Container for sortable items
             self.chip_container = ui.element('div').classes('w-full gap-2 flex flex-wrap items-center')
             self.update_chips()
             
-            # Enable SortableJS on the container (load once)
-            if not ListEditor.sortable_loaded:
-                ui.add_head_html('<script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>')
-                ListEditor.sortable_loaded = True
-            
-            # Initialize SortableJS
+            # Initialize SortableJS (script is added to each page's head in settings_page)
             ui.run_javascript(f'''
                 new Sortable(getElement({self.chip_container.id}), {{
                     animation: 150,
@@ -63,7 +139,15 @@ class ListEditor:
         with self.chip_container:
             for item in self.items:
                 # Chip-like styling
-                with ui.element('div').classes('flex items-center gap-1 bg-blue-100 rounded-full pl-3 pr-1 py-1 cursor-move select-none hover:bg-blue-200 transition-colors'):
+                with ui.element('div').classes('flex items-center gap-1 bg-blue-100 rounded-full pl-3 pr-1 py-1 cursor-move select-none hover:bg-blue-200 transition-colors'
+                                               + (' xt-chip-styled' if self.styled else '')):
+                    if self.styled:
+                        icon, color = category_style(item)
+                        # A real <button>: Quasar marks q-icon aria-hidden, so the icon alone is not reachable.
+                        with ui.element('button').classes('xt-cat-icon cursor-pointer border-0 p-0').style(f'background:{color}') \
+                                .props(f'type=button aria-label="Change symbol for {item}"') \
+                                .on('click', lambda _, val=item: edit_category_style(val, self.update_chips)):
+                            ui.icon(icon).classes('text-white text-[15px]')
                     ui.label(item).classes('text-blue-900 text-sm font-medium')
                     ui.icon('close').classes('cursor-pointer text-red-500 hover:text-red-700 text-xs ml-1') \
                         .on('click', lambda _, val=item: self.remove_item(val))
@@ -84,13 +168,14 @@ class ListEditor:
 
 def settings_page():
     theme('settings')
+    ui.add_head_html('<script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>')
     
-    with ui.column().classes('w-full p-4 max-w-7xl mx-auto gap-6 pb-24'):
-        ui.label('⚙️ Settings').classes('text-2xl font-bold text-gray-800')
+    with ui.column().classes('xt-page pb-24'):
+        page_title('Settings')
         
         # --- AI Configuration ---
-        with ui.card().classes('w-full p-6 shadow-sm gap-4'):
-            ui.label('🤖 AI Configuration').classes('text-lg font-bold text-gray-700')
+        with ui.card().classes('w-full p-5 gap-4'):
+            ui.label('Receipt scanning').classes('xt-section-title')
             
             with ui.grid(columns=1).classes('w-full gap-4'):
                 ai_provider = ui.select(
@@ -122,7 +207,7 @@ def settings_page():
                 openai_model = ui.input(
                     label='OpenAI Model',
                     value=settings.OPENAI_MODEL,
-                    placeholder='e.g. gpt-4o-mini'
+                    placeholder='e.g. gpt-4.1-mini'
                 ).classes('w-full') \
                  .bind_visibility_from(ai_provider, 'value', backward=lambda v: v == 'openai')
                 with openai_model:
@@ -137,25 +222,43 @@ def settings_page():
                 with gemini_model:
                     ui.tooltip('Model name used for Gemini calls.').props('anchor="bottom left" self="top left"')
 
-        # --- App Constants (Lists) ---
-        with ui.card().classes('w-full p-6 shadow-sm gap-4'):
-            ui.label('📋 App Constants').classes('text-lg font-bold text-gray-700')
-            ui.label('Manage categories and currencies available in dropdowns.').classes('text-sm text-gray-500 -mt-2 mb-2')
+            async def test_connection():
+                provider = ai_provider.value
+                key = openai_key.value if provider == 'openai' else google_key.value
+                model = openai_model.value if provider == 'openai' else gemini_model.value
+                test_btn.props('loading')
+                try:
+                    message = await asyncio.to_thread(check_ai_connection, provider, key, model)
+                    ui.notify(message, type='positive')
+                except ValueError as exc:
+                    ui.notify(str(exc), type='negative', timeout=8000)
+                finally:
+                    test_btn.props(remove='loading')
 
-            expense_cats_editor = ListEditor('Expense Categories', settings.EXPENSE_CATEGORIES)
+            test_btn = ui.button('Test connection', icon='wifi_tethering', on_click=test_connection) \
+                .props('flat no-caps').classes('text-blue-600 self-start')
+            with test_btn:
+                ui.tooltip('Sends one tiny request with the key and model above (not yet saved) to check they work.')
+
+        # --- App Constants (Lists) ---
+        with ui.card().classes('w-full p-5 gap-4'):
+            ui.label('Categories & currencies').classes('xt-section-title')
+            ui.label('Options shown in the category and currency pickers.').classes('xt-caption -mt-3')
+
+            expense_cats_editor = ListEditor('Expense Categories', settings.EXPENSE_CATEGORIES, styled=True)
             expense_cats_editor.render()
             
-            income_cats_editor = ListEditor('Income Categories', settings.INCOME_CATEGORIES)
+            income_cats_editor = ListEditor('Income Categories', settings.INCOME_CATEGORIES, styled=True)
             income_cats_editor.render()
             
             currencies_editor = ListEditor('Currencies', settings.CURRENCIES)
             currencies_editor.render()
 
         # --- UI & System Settings ---
-        with ui.card().classes('w-full p-6 shadow-sm gap-4'):
-            ui.label('🛠️ UI & System Settings').classes('text-lg font-bold text-gray-700')
+        with ui.card().classes('w-full p-5 gap-4'):
+            ui.label('App').classes('xt-section-title')
             
-            with ui.grid(columns=2).classes('w-full gap-4'):
+            with ui.grid(columns=2).classes('w-full gap-4 responsive-grid-2'):
                 default_currency = ui.select(
                     options=settings.CURRENCIES,
                     label='Default Currency',
@@ -227,7 +330,7 @@ def settings_page():
                 
                 # Persist to user_settings.json (JSON is better suited for complex data types and user prefs)
                 # NOTE: API keys are excluded here to prevent saving secrets to this file.
-                user_settings = {
+                save_user_settings({
                     "AI_PROVIDER": settings.AI_PROVIDER,
                     "OPENAI_MODEL": settings.OPENAI_MODEL,
                     "GEMINI_MODEL": settings.GEMINI_MODEL,
@@ -240,10 +343,7 @@ def settings_page():
                     "UPLOAD_RETENTION_MINUTES": settings.UPLOAD_RETENTION_MINUTES,
                     "ENABLE_CHARTS": settings.ENABLE_CHARTS,
                     "LIGHTWEIGHT_CHARTS": settings.LIGHTWEIGHT_CHARTS
-                }
-                
-                with open(USER_SETTINGS_PATH, "w") as f:
-                    json.dump(user_settings, f, indent=4)
+                })
                 
                 ui.notify('Settings saved successfully!', type='positive')
                 
@@ -252,5 +352,5 @@ def settings_page():
 
     # Floating Save Button (Pinned)
     with ui.page_sticky(position='bottom-right', x_offset=20, y_offset=20):
-        ui.button('Save Changes', on_click=save_settings, icon='save') \
-            .classes('bg-blue-600 text-white text-lg px-8 py-2 shadow-lg')
+        ui.button('Save', on_click=save_settings, icon='check') \
+            .props('unelevated color=primary').classes('px-6 py-2 shadow-lg')

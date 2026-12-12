@@ -162,7 +162,7 @@ Now on the Pi, download the image from GitHub Packages (GHCR) instead of buildin
     wget https://raw.githubusercontent.com/faetschi/XpenseTracker/master/.env.example -O .env
     nano .env
     ```
-    *Fill in API Keys & Configuration. **Important:** Set `ADMIN_USERNAME`, `ADMIN_PASSWORD`, and a random `AUTH_SECRET` to protect your app. Save with `Ctrl+O`, Exit with `Ctrl+X`.*
+    *Fill in API Keys & Configuration. **Important:** Set `ADMIN_USERNAME`, `ADMIN_PASSWORD`, and a random `AUTH_SECRET` to protect your app. Set `WATCHTOWER_NOTIFICATION_URL` to your Discord webhook in shoutrrr format (`discord://WEBHOOK_TOKEN@WEBHOOK_ID`); the compose file reads it from this `.env` so the webhook never lands in Git. Save with `Ctrl+O`, Exit with `Ctrl+X`.*
 
 5.  **Create/Update `docker-compose.yml`:**
     ```bash
@@ -189,6 +189,7 @@ Now on the Pi, download the image from GitHub Packages (GHCR) instead of buildin
             # 4. Environment Overrides (Specific to Pi)
             environment:
                 - DB_TYPE=sqlite
+                - NICEGUI_STORAGE_PATH=/app/app/data/.nicegui # keeps logins across updates
             
             # 5. Persistence: Maps the Pi's folder to the container
             volumes:
@@ -222,7 +223,7 @@ Now on the Pi, download the image from GitHub Packages (GHCR) instead of buildin
                 - TZ=Europe/Berlin
                 # Notifications Setup
                 - WATCHTOWER_NOTIFICATIONS=shoutrrr
-                - WATCHTOWER_NOTIFICATION_URL=discord://{WEBHOOK_TOKEN}@{WEBHOOK_ID} # Change this to your Discord Webhook
+                - WATCHTOWER_NOTIFICATION_URL=${WATCHTOWER_NOTIFICATION_URL} # Set in .env
                 - WATCHTOWER_NOTIFICATION_REPORT=true
                 - WATCHTOWER_NO_STARTUP_MESSAGE=true
                 - WATCHTOWER_NOTIFICATION_TEMPLATE={{range .}}{{.Message}}{{println}}{{end}}

@@ -1,6 +1,13 @@
 from __future__ import annotations
 
 
+def with_static_config(fig) -> dict:
+    """Plotly figure as dict without the hover modebar (it overlapped the legend)."""
+    figure = fig.to_plotly_json()
+    figure['config'] = {'displayModeBar': False, 'responsive': True}
+    return figure
+
+
 def js_emit_visible_legend_labels(*, element_html_id: str) -> str:
     """Return a NiceGUI js_handler which emits the currently *visible* category labels.
 

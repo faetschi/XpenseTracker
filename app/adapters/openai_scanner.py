@@ -1,15 +1,16 @@
 import base64
-from openai import OpenAI
 from app.interfaces.scanner import ReceiptScanner
 from app.db.schemas import ExpenseCreate
 from app.core.config import settings
-from app.core.prompts import RECEIPT_ANALYSIS_PROMPT
+from app.core.prompts import receipt_analysis_prompt
 from app.utils.ai_parsing import parse_ai_response
 
 import mimetypes
 
 class OpenAIScanner(ReceiptScanner):
     def __init__(self):
+        # Lazy: the SDK costs ~650 modules of startup time and RAM on the Pi.
+        from openai import OpenAI
         self.client = OpenAI(api_key=settings.OPENAI_API_KEY)
         self.model = settings.OPENAI_MODEL
 
@@ -31,18 +32,25 @@ class OpenAIScanner(ReceiptScanner):
                 {
                     "role": "user",
                     "content": [
-                        {"type": "text", "text": RECEIPT_ANALYSIS_PROMPT},
+                        {"type": "text", "text": receipt_analysis_prompt()},
                         {
                             "type": "image_url",
                             "image_url": {
-                                "url": f"data:{mime_type};base64,{base64_image}"
+                                "url": f"data:{mime_type};base64,{base64_image}",
+                                # Receipt print is small; low detail misreads digits (e.g. years).
+                                "detail": "high",
                             },
                         },
                     ],
                 }
             ],
-            max_completion_tokens=500,
+            response_format={"type": "json_object"},
+            # Reasoning models spend part of this budget before answering; unused tokens are not billed.
+            max_completion_tokens=2000,
         )
 
-        content = response.choices[0].message.content
+        choice = response.choices[0]
+        if choice.finish_reason == "length":
+            raise ValueError("AI receipt scan was cut off before finishing")
+        content = choice.message.content
         return parse_ai_response(content, image_path)

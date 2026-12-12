@@ -13,8 +13,9 @@ services:
             - DB_TYPE=sqlite
             - PYTHONWARNINGS=ignore
             - PYTHONDONTWRITEBYTECODE=1
-            - PYTHONOPTIMIZE=1
             - INIT_DB_ON_STARTUP=false
+            # Keep login sessions in the mounted volume so they survive Watchtower updates.
+            - NICEGUI_STORAGE_PATH=/app/app/data/.nicegui
             # ENABLE_CHARTS=false → no chart rendering at all.
             # ENABLE_CHARTS=true + LIGHTWEIGHT_CHARTS=true → lightweight chart.
             # ENABLE_CHARTS=true + LIGHTWEIGHT_CHARTS=false → full Plotly chart.
@@ -50,7 +51,7 @@ services:
             - TZ=Europe/Berlin
             # Notifications Setup
             - WATCHTOWER_NOTIFICATIONS=shoutrrr
-            - WATCHTOWER_NOTIFICATION_URL=discord://qg0Tl3Astp0TEMydEBoWYsKjD-s2qpSoCIT_Rkk14OCV12g54xR7QjWg-Yp2_gOB1WAm@1452601050602278932
+            - WATCHTOWER_NOTIFICATION_URL=${WATCHTOWER_NOTIFICATION_URL}
             - WATCHTOWER_NOTIFICATION_REPORT=true
             - WATCHTOWER_NO_STARTUP_MESSAGE=true
             - WATCHTOWER_NOTIFICATION_TEMPLATE={{range .}}{{.Message}}{{println}}{{end}}

@@ -4,6 +4,8 @@ from typing import Any, Callable
 
 from nicegui import ui
 
+from .plotly_utils import with_static_config
+
 MONTH_NAMES = [
     'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
     'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
@@ -32,20 +34,20 @@ def render_monthly_bar_chart(
 
     fig.add_trace(go.Bar(
         x=months, y=incomes, name='Income',
-        marker_color='#2ecc71',
+        marker_color='#34c759',
         hovertemplate='<b>%{x}</b><br>Income: %{y:.2f}<extra></extra>',
     ))
 
     fig.add_trace(go.Bar(
         x=months, y=spent, name='Expenses',
-        marker_color='#e74c3c',
+        marker_color='#ff3b30',
         hovertemplate='<b>%{x}</b><br>Expenses: %{y:.2f}<extra></extra>',
     ))
 
     fig.add_trace(go.Scatter(
         x=months, y=balances, name='Balance',
         mode='lines+markers',
-        line=dict(color='#f39c12', width=2, dash='dash'),
+        line=dict(color='#ff9500', width=2, dash='dash'),
         marker=dict(size=6),
         yaxis='y2',
         hovertemplate='<b>%{x}</b><br>Balance: %{y:.2f}<extra></extra>',
@@ -71,36 +73,7 @@ def render_monthly_bar_chart(
         paper_bgcolor='rgba(0,0,0,0)',
     )
 
-    ui.plotly(fig).classes('w-full h-96')
-
-
-def render_monthly_bar_chart_lightweight(
-    *,
-    monthly_data: list[dict],
-    format_currency: Callable[[Any], str],
-) -> None:
-    """Render a lightweight HTML/CSS grouped bar chart for monthly data."""
-
-    if not monthly_data or all(m['spent'] == 0 and m['income'] == 0 for m in monthly_data):
-        ui.label('No data available for this year.').classes('text-gray-400 italic')
-        return
-
-    max_val = max(max(m['income'], m['spent']) for m in monthly_data) or 1
-
-    with ui.column().classes('w-full gap-2'):
-        for entry in monthly_data:
-            month_name = MONTH_NAMES[entry['month'] - 1]
-            income_pct = (entry['income'] / max_val) * 100
-            spent_pct = (entry['spent'] / max_val) * 100
-
-            with ui.row().classes('w-full items-center gap-2'):
-                ui.label(month_name).classes('text-sm text-gray-700 w-10 text-right font-medium')
-                with ui.column().classes('flex-1 gap-0.5'):
-                    with ui.row().classes('w-full items-center gap-1'):
-                        ui.element('div').classes('h-1.5 bg-green-400 rounded').style(f'width: {income_pct:.1f}%')
-                        with ui.row().classes('flex-1 items-center gap-1'):
-                            ui.element('div').classes('h-1.5 bg-red-400 rounded').style(f'width: {spent_pct:.1f}%')
-                ui.label(format_currency(entry['spent'])).classes('text-xs text-gray-500 w-20 text-right truncate')
+    ui.plotly(with_static_config(fig)).classes('w-full h-96')
 
 
 def render_daily_bar_chart(
@@ -124,7 +97,7 @@ def render_daily_bar_chart(
 
     fig.add_trace(go.Bar(
         x=days, y=spent, name='Expenses',
-        marker_color='#e74c3c',
+        marker_color='#ff3b30',
         hovertemplate='<b>Day %{x}</b><br>Expenses: %{y:.2f}<extra></extra>',
     ))
 
@@ -133,7 +106,7 @@ def render_daily_bar_chart(
         if any(i > 0 for i in incomes):
             fig.add_trace(go.Bar(
                 x=days, y=incomes, name='Income',
-                marker_color='#2ecc71',
+                marker_color='#34c759',
                 hovertemplate='<b>Day %{x}</b><br>Income: %{y:.2f}<extra></extra>',
             ))
             fig.update_layout(barmode='group')
@@ -142,7 +115,7 @@ def render_daily_bar_chart(
     fig.add_hline(
         y=avg_spent,
         line_dash='dot',
-        line_color='#95a5a6',
+        line_color='#8e8e93',
         annotation_text=f'Avg: {format_currency(avg_spent)}',
         annotation_position='top right',
     )
@@ -159,37 +132,4 @@ def render_daily_bar_chart(
         paper_bgcolor='rgba(0,0,0,0)',
     )
 
-    ui.plotly(fig).classes('w-full h-72')
-
-
-def render_daily_bar_chart_lightweight(
-    *,
-    daily_data: list[dict],
-    format_currency: Callable[[Any], str],
-    show_income: bool = False,
-) -> None:
-    """Render a lightweight HTML/CSS bar chart for daily data."""
-
-    if not daily_data or all(d['spent'] == 0 for d in daily_data):
-        ui.label('No data available for this month.').classes('text-gray-400 italic')
-        return
-
-    max_spent = max(d['spent'] for d in daily_data) or 1
-    max_income = max(d['income'] for d in daily_data) if show_income else 0
-    max_val = max(max_spent, max_income) or 1
-
-    with ui.column().classes('w-full gap-1'):
-        for entry in daily_data:
-            if entry['spent'] == 0 and entry['income'] == 0:
-                continue
-            spent_pct = (entry['spent'] / max_val) * 100
-            income_pct = (entry['income'] / max_val) * 100 if show_income else 0
-
-            with ui.row().classes('w-full items-center gap-2'):
-                ui.label(f"D{entry['day']}").classes('text-xs text-gray-600 w-8 text-right')
-                with ui.column().classes('flex-1 gap-0.5'):
-                    if show_income and entry['income'] > 0:
-                        ui.element('div').classes('h-1.5 bg-green-400 rounded').style(f'width: {income_pct:.1f}%')
-                    with ui.element('div').classes('flex-1 h-2 bg-gray-100 rounded').style('min-width: 0;'):
-                        ui.element('div').classes('h-2 bg-red-400 rounded').style(f'width: {spent_pct:.1f}%')
-                ui.label(format_currency(entry['spent'])).classes('text-xs text-gray-500 w-16 text-right truncate')
+    ui.plotly(with_static_config(fig)).classes('w-full h-72')
