@@ -115,8 +115,9 @@ def add_expense_page():
                                     amount=amount_val,
                                     currency=inputs['currency'].value
                                 )
-                                db = next(get_db())
-                                ExpenseService.create_expense(db, expense_data)
+                                from app.core.database import SessionLocal
+                                with SessionLocal() as db:
+                                    ExpenseService.create_expense(db, expense_data)
                                 remove_receipt(entry)
                                 saved_count += 1
                             except Exception as e:
@@ -317,8 +318,9 @@ def add_expense_page():
                                 amount=amount_val,
                                 currency=currency_select.value
                             )
-                            db = next(get_db())
-                            ExpenseService.create_expense(db, expense_data)
+                            from app.core.database import SessionLocal
+                            with SessionLocal() as db:
+                                ExpenseService.create_expense(db, expense_data)
                             ui.notify('Transaction saved successfully!', type='positive')
                             # Reset
                             desc_input.value = ""
@@ -329,6 +331,10 @@ def add_expense_page():
                     ui.button('Save', on_click=save_manual).props('unelevated color=primary').classes('mt-4 w-full py-2')
 
             # --- BANKING TAB ---
+            from app.core.config import save_user_settings
+            from app.core.database import SessionLocal
+            from app.utils.bank_csv import mark_duplicates
+
             with ui.tab_panel(banking_tab).classes('p-0'):
                 with ui.card().classes('w-full p-6 shadow-sm'):
                     with ui.row().classes('w-full items-center justify-between sticky top-0 z-20 bg-white dark:bg-slate-900 py-1 mb-2'):
@@ -372,14 +378,7 @@ def add_expense_page():
 
                     def persist_recurring_mappings():
                         try:
-                            os.makedirs(os.path.dirname(USER_SETTINGS_PATH), exist_ok=True)
-                            data = {}
-                            if os.path.exists(USER_SETTINGS_PATH):
-                                with open(USER_SETTINGS_PATH, 'r') as f:
-                                    data = json.load(f)
-                            data['BANK_RECURRING_MAPPINGS'] = bank_state['recurring_mappings']
-                            with open(USER_SETTINGS_PATH, 'w') as f:
-                                json.dump(data, f, ensure_ascii=False, indent=2)
+                            save_user_settings({'BANK_RECURRING_MAPPINGS': bank_state['recurring_mappings']})
                             settings.BANK_RECURRING_MAPPINGS = bank_state['recurring_mappings']
                         except Exception as exc:
                             logger.error(f"Failed to save recurring mappings: {exc}")
@@ -387,14 +386,7 @@ def add_expense_page():
 
                     def persist_ai_auto_mapping():
                         try:
-                            os.makedirs(os.path.dirname(USER_SETTINGS_PATH), exist_ok=True)
-                            data = {}
-                            if os.path.exists(USER_SETTINGS_PATH):
-                                with open(USER_SETTINGS_PATH, 'r') as f:
-                                    data = json.load(f)
-                            data['BANK_AI_AUTO_MAPPING'] = settings.BANK_AI_AUTO_MAPPING
-                            with open(USER_SETTINGS_PATH, 'w') as f:
-                                json.dump(data, f, ensure_ascii=False, indent=2)
+                            save_user_settings({'BANK_AI_AUTO_MAPPING': settings.BANK_AI_AUTO_MAPPING})
                         except Exception as exc:
                             logger.error(f"Failed to save AI auto mapping setting: {exc}")
                             ui.notify(f'Failed to save AI auto mapping setting: {exc}', type='negative')
@@ -707,20 +699,20 @@ def add_expense_page():
                         }).classes('min-w-[980px] shadow-sm h-[420px] relative z-0')
                     ai_state = {'proposed': {}}
 
+                    def load_existing_keys(db, entries):
+                        dates = [entry.date for entry in entries]
+                        return db.query(
+                            Expense.date, Expense.description, Expense.amount, Expense.type, Expense.currency,
+                        ).filter(Expense.date >= min(dates), Expense.date <= max(dates)).all()
+
                     def refresh_duplicate_flags():
                         if not bank_state['entries']:
                             return
 
-                        db = next(get_db())
-                        for entry in bank_state['entries']:
-                            exists = db.query(Expense).filter(
-                                Expense.date == entry.date,
-                                Expense.type == entry.entry_type,
-                                Expense.description == entry.description,
-                                Expense.amount == entry.amount,
-                                Expense.currency == entry.currency,
-                            ).first()
-                            entry.is_duplicate = bool(exists)
+                        with SessionLocal() as db:
+                            existing = load_existing_keys(db, bank_state['entries'])
+                        for entry, is_duplicate in zip(bank_state['entries'], mark_duplicates(bank_state['entries'], existing)):
+                            entry.is_duplicate = is_duplicate
 
                     def get_entry_by_id(row_id: int):
                         if not row_id:
@@ -886,45 +878,49 @@ def add_expense_page():
                             update_bank_table()
                             return
 
-                        saved_count = 0
+                        entries = bank_state['entries']
+                        to_save = []
                         skipped_duplicates = 0
                         errors = 0
-                        db = next(get_db())
-                        for entry in bank_state['entries']:
+                        with SessionLocal() as db:
+                            if skip_duplicates_toggle.value == 'Skip duplicates':
+                                duplicate_flags = mark_duplicates(entries, load_existing_keys(db, entries))
+                            else:
+                                duplicate_flags = [False] * len(entries)
+
+                            for entry, is_duplicate in zip(entries, duplicate_flags):
+                                if is_duplicate:
+                                    skipped_duplicates += 1
+                                    continue
+                                try:
+                                    to_save.append(ExpenseCreate(
+                                        date=entry.date,
+                                        type=entry.entry_type,
+                                        category=entry.category,
+                                        description=entry.description,
+                                        amount=entry.amount,
+                                        currency=entry.currency,
+                                    ))
+                                except Exception as exc:
+                                    errors += 1
+                                    logger.error(f"Bank CSV row invalid: {exc}")
+
                             try:
-                                if skip_duplicates_toggle.value == 'Skip duplicates':
-                                    exists = db.query(Expense).filter(
-                                        Expense.date == entry.date,
-                                        Expense.type == entry.entry_type,
-                                        Expense.description == entry.description,
-                                        Expense.amount == entry.amount,
-                                        Expense.currency == entry.currency,
-                                    ).first()
-                                    if exists:
-                                        skipped_duplicates += 1
-                                        continue
-
-                                expense_data = ExpenseCreate(
-                                    date=entry.date,
-                                    type=entry.entry_type,
-                                    category=entry.category,
-                                    description=entry.description,
-                                    amount=entry.amount,
-                                    currency=entry.currency,
-                                )
-                                ExpenseService.create_expense(db, expense_data)
-                                saved_count += 1
+                                ExpenseService.create_expenses(db, to_save)
                             except Exception as exc:
-                                errors += 1
+                                db.rollback()
                                 logger.error(f"Bank CSV import failed: {exc}")
+                                ui.notify(f'Import failed, nothing was saved: {exc}', type='negative')
+                                return
 
-                        ui.notify(f'Imported {saved_count} transactions.', type='positive')
+                        ui.notify(f'Imported {len(to_save)} transactions.', type='positive')
                         if skipped_duplicates:
                             ui.notify(f'Skipped {skipped_duplicates} duplicate rows.', type='warning')
                         if errors:
                             ui.notify(f'Failed to import {errors} rows.', type='warning')
 
-                        if bank_state.get('csv_hash'):
+                        # A partially failed import stays re-uploadable; skip-duplicates then picks up the rest.
+                        if bank_state.get('csv_hash') and not errors:
                             history.add(bank_state['csv_hash'])
                             _, history_meta = load_import_history_payload()
                             history_meta[bank_state['csv_hash']] = {

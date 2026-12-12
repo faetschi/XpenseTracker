@@ -1,5 +1,4 @@
 import base64
-from openai import OpenAI
 from app.interfaces.scanner import ReceiptScanner
 from app.db.schemas import ExpenseCreate
 from app.core.config import settings
@@ -10,6 +9,8 @@ import mimetypes
 
 class OpenAIScanner(ReceiptScanner):
     def __init__(self):
+        # Lazy: the SDK costs ~650 modules of startup time and RAM on the Pi.
+        from openai import OpenAI
         self.client = OpenAI(api_key=settings.OPENAI_API_KEY)
         self.model = settings.OPENAI_MODEL
 

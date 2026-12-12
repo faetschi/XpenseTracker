@@ -221,7 +221,8 @@ def settings_page():
                 
                 # Persist to user_settings.json (JSON is better suited for complex data types and user prefs)
                 # NOTE: API keys are excluded here to prevent saving secrets to this file.
-                user_settings = {
+                from app.core.config import save_user_settings
+                save_user_settings({
                     "AI_PROVIDER": settings.AI_PROVIDER,
                     "OPENAI_MODEL": settings.OPENAI_MODEL,
                     "GEMINI_MODEL": settings.GEMINI_MODEL,
@@ -234,10 +235,7 @@ def settings_page():
                     "UPLOAD_RETENTION_MINUTES": settings.UPLOAD_RETENTION_MINUTES,
                     "ENABLE_CHARTS": settings.ENABLE_CHARTS,
                     "LIGHTWEIGHT_CHARTS": settings.LIGHTWEIGHT_CHARTS
-                }
-                
-                with open(USER_SETTINGS_PATH, "w") as f:
-                    json.dump(user_settings, f, indent=4)
+                })
                 
                 ui.notify('Settings saved successfully!', type='positive')
                 

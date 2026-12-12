@@ -1,14 +1,17 @@
+from __future__ import annotations
+
 import json
 import re
-from typing import Dict, List, Tuple
-
-import google.genai as genai
-from openai import OpenAI
+from typing import TYPE_CHECKING, Dict, List, Tuple
 
 from app.core.config import settings
 from app.core.prompts import BANK_CATEGORY_MAPPING_PROMPT
 from app.utils.logger import get_logger
 from app.utils.bank_csv import BankCsvEntry
+
+if TYPE_CHECKING:
+    import google.genai as genai
+    from openai import OpenAI
 
 logger = get_logger(__name__)
 
@@ -165,10 +168,12 @@ def map_bank_categories(entries: List[BankCsvEntry]) -> Dict[int, str]:
     if provider == "openai":
         if not settings.OPENAI_API_KEY:
             raise ValueError("OPENAI_API_KEY is not configured")
+        from openai import OpenAI
         client_openai = OpenAI(api_key=settings.OPENAI_API_KEY)
     elif provider == "gemini":
         if not settings.GOOGLE_API_KEY:
             raise ValueError("GOOGLE_API_KEY is not configured")
+        import google.genai as genai
         client_gemini = genai.Client(api_key=settings.GOOGLE_API_KEY)
     else:
         raise ValueError("Unsupported AI provider for mapping")

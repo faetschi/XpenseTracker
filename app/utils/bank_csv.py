@@ -1,4 +1,5 @@
 import csv
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -21,6 +22,26 @@ class BankCsvEntry:
     currency: str
     entry_type: str
     category: str
+
+
+def entry_key(entry: BankCsvEntry) -> tuple:
+    """Identity used for duplicate detection; matches the column order of existing_keys rows."""
+    return (entry.date, entry.description, entry.amount, entry.entry_type, entry.currency)
+
+
+def mark_duplicates(entries: List[BankCsvEntry], existing_keys: Iterable[tuple]) -> List[bool]:
+    """Flag entries already in the DB. Each existing row absorbs only one identical CSV row,
+    so a legitimate second identical transaction in the CSV is still imported."""
+    remaining = Counter(tuple(key) for key in existing_keys)
+    flags = []
+    for entry in entries:
+        key = entry_key(entry)
+        if remaining[key] > 0:
+            remaining[key] -= 1
+            flags.append(True)
+        else:
+            flags.append(False)
+    return flags
 
 
 def _decode_csv_bytes(content: bytes) -> str:

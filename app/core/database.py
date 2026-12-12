@@ -1,4 +1,6 @@
-from sqlalchemy import create_engine, event
+import os
+
+from sqlalchemy import create_engine, event, inspect
 from sqlalchemy.orm import sessionmaker, declarative_base
 from app.core.config import settings
 
@@ -10,15 +12,6 @@ engine = create_engine(settings.DATABASE_URL, **engine_kwargs)
 
 # Optimize SQLite for SD card performance
 if settings.DB_TYPE == "sqlite":
-    @event.listens_for(engine, "connect")
-    def check_sqlite_integrity(dbapi_connection, connection_record):
-        cursor = dbapi_connection.cursor()
-        cursor.execute("PRAGMA quick_check")
-        row = cursor.fetchone()
-        if row and row[0] != "ok":
-            raise RuntimeError(f"SQLite integrity check FAILED: {row[0]}")
-        cursor.close()
-
     @event.listens_for(engine, "connect")
     def set_sqlite_pragma(dbapi_connection, connection_record):
         cursor = dbapi_connection.cursor()
@@ -32,6 +25,23 @@ if settings.DB_TYPE == "sqlite":
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()
+
+
+def _prepare_database():
+    if settings.DB_TYPE == "sqlite":
+        os.makedirs("app/data", exist_ok=True)
+    with engine.begin() as conn:
+        if settings.DB_TYPE == "sqlite":
+            row = conn.exec_driver_sql("PRAGMA quick_check").fetchone()
+            if row and row[0] != "ok":
+                raise RuntimeError(f"SQLite integrity check FAILED: {row[0]}")
+        # create_all() skips indexes on tables that already exist, so add new ones here.
+        if inspect(conn).has_table("expenses"):
+            conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_expenses_date ON expenses (date)")
+
+
+_prepare_database()
+
 
 def get_db():
     db = SessionLocal()
