@@ -1,32 +1,25 @@
 from nicegui import ui
 from app.core.config import settings, USER_SETTINGS_PATH
-from app.ui.layout import theme
+from app.ui.layout import theme, page_title
 import json
 import os
 
 class ListEditor:
-    sortable_loaded = False
-
     def __init__(self, label, initial_items):
         self.items = list(initial_items) # Copy
         self.label = label
         
     def render(self):
-        with ui.column().classes('w-full gap-2 p-2 border rounded-lg bg-gray-50'):
+        with ui.column().classes('w-full gap-2 p-3 rounded-xl bg-gray-50'):
             with ui.row().classes('w-full justify-between items-center'):
-                ui.label(self.label).classes('text-sm font-bold text-gray-600')
-                ui.label('Drag to reorder').classes('text-xs text-gray-400 italic')
+                ui.label(self.label).classes('text-sm font-semibold')
+                ui.label('Drag to reorder').classes('xt-caption')
             
             # Container for sortable items
             self.chip_container = ui.element('div').classes('w-full gap-2 flex flex-wrap items-center')
             self.update_chips()
             
-            # Enable SortableJS on the container (load once)
-            if not ListEditor.sortable_loaded:
-                ui.add_head_html('<script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>')
-                ListEditor.sortable_loaded = True
-            
-            # Initialize SortableJS
+            # Initialize SortableJS (script is added to each page's head in settings_page)
             ui.run_javascript(f'''
                 new Sortable(getElement({self.chip_container.id}), {{
                     animation: 150,
@@ -84,13 +77,14 @@ class ListEditor:
 
 def settings_page():
     theme('settings')
+    ui.add_head_html('<script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>')
     
-    with ui.column().classes('w-full p-4 max-w-7xl mx-auto gap-6 pb-24'):
-        ui.label('⚙️ Settings').classes('text-2xl font-bold text-gray-800')
+    with ui.column().classes('xt-page pb-24'):
+        page_title('Settings')
         
         # --- AI Configuration ---
-        with ui.card().classes('w-full p-6 shadow-sm gap-4'):
-            ui.label('🤖 AI Configuration').classes('text-lg font-bold text-gray-700')
+        with ui.card().classes('w-full p-5 gap-4'):
+            ui.label('Receipt scanning').classes('xt-section-title')
             
             with ui.grid(columns=1).classes('w-full gap-4'):
                 ai_provider = ui.select(
@@ -138,9 +132,9 @@ def settings_page():
                     ui.tooltip('Model name used for Gemini calls.').props('anchor="bottom left" self="top left"')
 
         # --- App Constants (Lists) ---
-        with ui.card().classes('w-full p-6 shadow-sm gap-4'):
-            ui.label('📋 App Constants').classes('text-lg font-bold text-gray-700')
-            ui.label('Manage categories and currencies available in dropdowns.').classes('text-sm text-gray-500 -mt-2 mb-2')
+        with ui.card().classes('w-full p-5 gap-4'):
+            ui.label('Categories & currencies').classes('xt-section-title')
+            ui.label('Options shown in the category and currency pickers.').classes('xt-caption -mt-3')
 
             expense_cats_editor = ListEditor('Expense Categories', settings.EXPENSE_CATEGORIES)
             expense_cats_editor.render()
@@ -152,10 +146,10 @@ def settings_page():
             currencies_editor.render()
 
         # --- UI & System Settings ---
-        with ui.card().classes('w-full p-6 shadow-sm gap-4'):
-            ui.label('🛠️ UI & System Settings').classes('text-lg font-bold text-gray-700')
+        with ui.card().classes('w-full p-5 gap-4'):
+            ui.label('App').classes('xt-section-title')
             
-            with ui.grid(columns=2).classes('w-full gap-4'):
+            with ui.grid(columns=2).classes('w-full gap-4 responsive-grid-2'):
                 default_currency = ui.select(
                     options=settings.CURRENCIES,
                     label='Default Currency',
@@ -252,5 +246,5 @@ def settings_page():
 
     # Floating Save Button (Pinned)
     with ui.page_sticky(position='bottom-right', x_offset=20, y_offset=20):
-        ui.button('Save Changes', on_click=save_settings, icon='save') \
-            .classes('bg-blue-600 text-white text-lg px-8 py-2 shadow-lg')
+        ui.button('Save', on_click=save_settings, icon='check') \
+            .props('unelevated color=primary').classes('px-6 py-2 shadow-lg')

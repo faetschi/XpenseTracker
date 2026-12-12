@@ -8,7 +8,7 @@ from app.services.bank_ai_service import map_bank_categories, apply_recurring_ma
 from app.db.models import Expense
 from app.db.schemas import ExpenseCreate
 from app.core.config import settings, USER_SETTINGS_PATH
-from app.ui.layout import theme
+from app.ui.layout import theme, page_title
 from app.utils.logger import get_logger
 from app.utils.bank_csv import parse_easybank_csv
 import io
@@ -26,8 +26,8 @@ def add_expense_page():
     bank_import_history_path = os.path.join('app', 'data', 'bank_import_history.json')
     
     
-    with ui.column().classes('w-full p-4 max-w-7xl mx-auto gap-6'):
-        ui.label('➕ Add New Expense').classes('text-2xl font-bold text-gray-800')
+    with ui.column().classes('xt-page'):
+        page_title('New transaction')
         
         # --- Helpers ---
         def sanitize_amount(e):
@@ -61,17 +61,18 @@ def add_expense_page():
                 
         # --- Main Content ---
 
-        with ui.tabs().classes('w-full text-blue-600').props('align="left"') as tabs:
-            ai_tab = ui.tab('AI Upload')
-            manual_tab = ui.tab('Manual Entry')
-            banking_tab = ui.tab('Banking Upload')
+        with ui.tabs().classes('w-full xt-segmented').props('dense no-caps') as tabs:
+            ai_tab = ui.tab('Scan receipt')
+            manual_tab = ui.tab('Manual')
+            banking_tab = ui.tab('Bank CSV')
             
         with ui.tab_panels(tabs, value=ai_tab).classes('w-full bg-transparent'):
             
             # --- AI TAB ---
             with ui.tab_panel(ai_tab).classes('p-0'):
-                with ui.card().classes('w-full p-6 shadow-sm'):
-                    ui.label('Upload Receipts').classes('text-lg font-bold mb-4 text-gray-700')
+                with ui.card().classes('w-full p-5 gap-3'):
+                    ui.label('Receipts').classes('xt-section-title')
+                    ui.label('Add photos of your receipts. Scan each one to fill in the details, then save.').classes('xt-caption')
                     
                     # Image Preview & Dialog
                     with ui.dialog() as image_dialog, ui.card().classes('w-full max-w-5xl p-0 overflow-hidden'):
@@ -127,8 +128,8 @@ def add_expense_page():
                         if errors == 0 and saved_count > 0:
                             save_all_btn.classes(add='hidden')
 
-                    save_all_btn = ui.button('Save All', on_click=save_all, icon='save') \
-                        .classes('w-full bg-green-600 text-white mt-4 hidden')
+                    save_all_btn = ui.button('Save all', on_click=save_all) \
+                        .props('unelevated color=primary').classes('w-full py-2 hidden')
 
                     async def handle_upload(e):
                         logger.info(f"File Upload triggered.")
@@ -189,7 +190,7 @@ def add_expense_page():
                                                 cat_input = ui.select(options=settings.EXPENSE_CATEGORIES, label="Category", value=settings.EXPENSE_CATEGORIES[0]).classes('w-full')
                                                 desc_input = ui.input(label="Description", value='').classes('w-full sm:col-span-2')
                                                 with ui.row().classes('w-full gap-2 sm:col-span-2'):
-                                                    amount_input = ui.input(label="Amount", value=None).classes('flex-1') \
+                                                    amount_input = ui.input(label="Amount", value=None).props('inputmode=decimal').classes('flex-1') \
                                                         .on('input', sanitize_amount) \
                                                         .on('blur', format_on_blur)
                                                     curr_input = ui.select(options=settings.CURRENCIES, label="Currency", value=settings.DEFAULT_CURRENCY).classes('w-24')
@@ -244,20 +245,22 @@ def add_expense_page():
                                     upload_state['notification'] = None
                                 uploader.reset()
 
-                    uploader = ui.upload(on_upload=handle_upload, label="Drop receipt images here", auto_upload=True, multiple=True) \
-                        .props('color=bg-blue-600 accept=".jpg, .jpeg, .png, .heic" no-thumbnails') \
-                        .classes('w-full mb-6 receipt-uploader')
+                    # 25 MB per photo keeps a decode within the Pi container's memory limit.
+                    uploader = ui.upload(on_upload=handle_upload, label="Choose or drop receipt photos", auto_upload=True, multiple=True,
+                                         max_file_size=25_000_000,
+                                         on_rejected=lambda: ui.notify('Photo too large (max 25 MB).', type='warning')) \
+                        .props('flat accept=".jpg, .jpeg, .png, .heic" no-thumbnails') \
+                        .classes('w-full receipt-uploader')
 
 
             # --- MANUAL TAB ---
             with ui.tab_panel(manual_tab).classes('p-0'):
-                with ui.card().classes('w-full p-6 shadow-sm'):
-                    ui.label('Manual Entry').classes('text-lg font-bold mb-4 text-gray-700')
+                with ui.card().classes('w-full p-5 gap-3'):
                     
                     # Type Toggle
                     type_toggle = ui.toggle(['Expense', 'Income'], value='Expense') \
-                        .props('spread toggle-color=red') \
-                        .classes('w-full mb-4')
+                        .props('spread unelevated no-caps toggle-color=red') \
+                        .classes('w-full mb-2')
                     
                     # Responsive Layout
                     with ui.column().classes('w-full gap-4'):
@@ -292,7 +295,7 @@ def add_expense_page():
                         
                         # Amount & Currency
                         with ui.grid().classes('w-full gap-4 responsive-grid-2'):
-                            amount_input = ui.input(label="Amount", placeholder="0.00").classes('w-full') \
+                            amount_input = ui.input(label="Amount", placeholder="0.00").props('inputmode=decimal').classes('w-full') \
                                 .on('input', sanitize_amount) \
                                 .on('blur', format_on_blur)
                             currency_select = ui.select(options=settings.CURRENCIES, label="Currency", value=settings.DEFAULT_CURRENCY).classes('w-full')
@@ -323,7 +326,7 @@ def add_expense_page():
                         except Exception as e:
                             ui.notify(f'Error: {str(e)}', type='negative')
 
-                    ui.button('Save Transaction', on_click=save_manual, icon='save').classes('mt-6 bg-blue-600 text-white w-full')
+                    ui.button('Save', on_click=save_manual).props('unelevated color=primary').classes('mt-4 w-full py-2')
 
             # --- BANKING TAB ---
             with ui.tab_panel(banking_tab).classes('p-0'):
