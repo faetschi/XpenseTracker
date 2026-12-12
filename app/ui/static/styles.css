@@ -47,7 +47,7 @@ body.body--dark {
 
 /* Large screens: a slightly deeper canvas so white cards stand out more */
 @media (min-width: 785px) {
-    body:not(.body--dark) { --xt-bg: #e9e9ee; }
+    body:not(.body--dark) { --xt-bg: #f0f0f4; }
 }
 
 /* ---------- Base ---------- */
@@ -392,7 +392,7 @@ button.xt-legend-row.is-off .name { text-decoration: line-through; }
 }
 .xt-period .q-field__append { padding-left: 0 !important; }
 .xt-period .q-field__append .q-icon { font-size: 18px; color: var(--xt-label-3); }
-.xt-period-month { min-width: 118px; }
+.xt-period-month { min-width: 158px; }
 .xt-period-year .q-field__native { color: var(--xt-label-2) !important; }
 .xt-period .q-field--disabled { opacity: 1 !important; }
 .xt-period .q-field--disabled .q-field__native { color: var(--xt-label-3) !important; }

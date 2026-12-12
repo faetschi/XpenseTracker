@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     AI_PROVIDER: str = "testing" # Default to testing
     GOOGLE_API_KEY: str = ""
     OPENAI_API_KEY: str = ""
-    OPENAI_MODEL: str = "gpt-4o-mini"
+    OPENAI_MODEL: str = "gpt-4.1-mini"  # 4/4 on tests/test_ai_live.py receipts; gpt-4o-mini misread a year
     GEMINI_MODEL: str = "gemini-1.5-flash"
     BANK_RECURRING_MAPPINGS: list[dict[str, str]] = []
 

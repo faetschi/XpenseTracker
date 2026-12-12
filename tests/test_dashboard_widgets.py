@@ -102,5 +102,12 @@ def test_top_descriptions_group_by_description_and_fall_back_to_category(db):
     assert ExpenseService.get_top_descriptions(db, 2026, 12) == [('BILLA', 40.0, 2), ('Kino', 12.0, 1)]
 
 
+def test_income_breakdown_and_donut_drive_the_income_tile(db):
+    income = ExpenseService.get_category_breakdown(db, 2026, 12, expense_type='income')
+    assert income == {'Gehalt': 3000.0}
+    html = category_donut_html(income, format_currency, target='income', target_label='Income')
+    assert 'data-target="income"' in html and 'data-label="Income"' in html
+
+
 def test_weekday_totals_are_monday_first_and_expenses_only(db):
     assert ExpenseService.get_weekday_totals(db, 2026, 12) == [40.0, 0.0, 0.0, 0.0, 0.0, 0.0, 12.0]

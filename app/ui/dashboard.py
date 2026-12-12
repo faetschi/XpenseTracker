@@ -8,7 +8,7 @@ from app.core.config import settings, save_user_settings
 from app.ui.layout import theme, page_title
 from app.ui.dashboard_widgets import MONTHS, WIDGETS, Period, WidgetContext, card_widths, resolve_layout
 
-MONTH_OPTIONS = {i + 1: name for i, name in enumerate(MONTHS)}
+MONTH_OPTIONS = {i + 1: f'{i + 1:02d} - {name}' for i, name in enumerate(MONTHS)}
 
 
 def dashboard_page():

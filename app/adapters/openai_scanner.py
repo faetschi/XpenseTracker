@@ -36,7 +36,9 @@ class OpenAIScanner(ReceiptScanner):
                         {
                             "type": "image_url",
                             "image_url": {
-                                "url": f"data:{mime_type};base64,{base64_image}"
+                                "url": f"data:{mime_type};base64,{base64_image}",
+                                # Receipt print is small; low detail misreads digits (e.g. years).
+                                "detail": "high",
                             },
                         },
                     ],

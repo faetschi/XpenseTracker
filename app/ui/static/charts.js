@@ -37,9 +37,10 @@ window.xtDonut = {
     wrap.classList.toggle('is-filtered', filtered);
     wrap.querySelector('.xt-donut-center b').textContent = format(total);
     wrap.querySelector('.xt-donut-center span').textContent = filtered ? `${on.length} of ${rows.length}` : 'Total';
-    const tile = document.querySelector('.xt-expenses-value');
+    const target = wrap.dataset.target || 'expenses';
+    const tile = document.querySelector(`.xt-${target}-value`);
     if (tile) tile.textContent = format(total);
-    const label = document.querySelector('.xt-expenses-label');
-    if (label) label.textContent = filtered ? 'Expenses · selected' : 'Expenses';
+    const label = document.querySelector(`.xt-${target}-label`);
+    if (label) label.textContent = filtered ? `${wrap.dataset.label} · selected` : wrap.dataset.label;
   },
 };

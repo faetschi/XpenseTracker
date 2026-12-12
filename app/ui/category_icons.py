@@ -20,7 +20,7 @@ DEFAULT_STYLES: dict[str, tuple[str, str]] = {
     'reisen': ('flight', '#5ac8fa'),
     'shopping': ('shopping_bag', '#ff2d55'),
     'geschenke': ('redeem', '#ff9500'),
-    'geschenk': ('card_giftcard', '#34c759'),
+    'geschenk': ('card_giftcard', '#ff2d55'),
     'frisör': ('content_cut', '#00c7be'),
     'gehalt': ('payments', '#34c759'),
     'transfer': ('swap_horiz', '#8e8e93'),

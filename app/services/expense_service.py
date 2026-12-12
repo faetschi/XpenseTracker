@@ -149,11 +149,11 @@ class ExpenseService:
 
     @staticmethod
     def get_category_breakdown(
-        db: Session, year: Optional[int] = None, month: Optional[int] = None
+        db: Session, year: Optional[int] = None, month: Optional[int] = None, expense_type: str = 'expense'
     ) -> Dict[str, float]:
         query = db.query(Expense).filter(*_period_filters(year, month))
 
-        category_stats = query.filter(Expense.type == 'expense').with_entities(
+        category_stats = query.filter(Expense.type == expense_type).with_entities(
             Expense.category, func.sum(Expense.amount_eur)
         ).group_by(Expense.category).all()
 

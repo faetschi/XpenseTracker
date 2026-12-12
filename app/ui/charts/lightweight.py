@@ -114,7 +114,9 @@ def monthly_bars_html(monthly_data: list[dict], format_currency: Fmt, trend_kind
                                trend=trend, trend_shared_scale=trend_kind == 'avg3')
 
 
-def category_donut_html(by_category: dict[str, float], format_currency: Fmt, max_items: int = 8, currency: str = 'EUR') -> str:
+def category_donut_html(by_category: dict[str, float], format_currency: Fmt, max_items: int = 8, currency: str = 'EUR',
+                        target: str = 'expenses', target_label: str = 'Expenses') -> str:
+    """target names the metric tile (.xt-<target>-value / -label) that charts.js keeps in sync with the selection."""
     items = sorted(by_category.items(), key=lambda kv: kv[1], reverse=True)
     top = items[:max_items]
     rest = sum(value for _, value in items[max_items:])
@@ -140,8 +142,8 @@ def category_donut_html(by_category: dict[str, float], format_currency: Fmt, max
             f'<span class="pct">{pct:.0f}%</span></button>'
         )
     return (
-        f'<div class="xt-donut-wrap" data-cur="{escape(currency)}">'
-        '<div class="xt-donut"><svg viewBox="0 0 36 36" role="img" aria-label="Spending by category">'
+        f'<div class="xt-donut-wrap" data-cur="{escape(currency)}" data-target="{escape(target)}" data-label="{escape(target_label)}">'
+        f'<div class="xt-donut"><svg viewBox="0 0 36 36" role="img" aria-label="{escape(target_label)} by category">'
         '<circle r="15.9155" cx="18" cy="18" fill="none" stroke="var(--xt-fill)" stroke-width="4.2"></circle>'
         f'{"".join(segments)}</svg>'
         f'<div class="xt-donut-center"><span class="xt-caption">Total</span><b class="xt-num">{escape(format_currency(total))}</b>'

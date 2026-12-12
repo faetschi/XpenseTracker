@@ -63,6 +63,7 @@ class WidgetContext:
     today: date
     refresh: Callable[[], None]
     expenses_label: Optional[ui.label] = None
+    income_label: Optional[ui.label] = None
     wide: bool = False  # set per widget by the layout pass
 
 
@@ -87,9 +88,10 @@ def _empty(text: str) -> None:
     ui.label(text).classes('xt-caption')
 
 
-def _category(ctx: WidgetContext, period: Optional[Period] = None) -> dict[str, float]:
+def _category(ctx: WidgetContext, period: Optional[Period] = None, expense_type: str = 'expense') -> dict[str, float]:
     p = period or ctx.period
-    return ctx.load((p, 'category'), lambda db: ExpenseService.get_category_breakdown(db, year=p.year, month=p.month))
+    return ctx.load((p, 'category', expense_type),
+                    lambda db: ExpenseService.get_category_breakdown(db, year=p.year, month=p.month, expense_type=expense_type))
 
 
 # --- widgets ---------------------------------------------------------------------------------------------
@@ -108,25 +110,35 @@ def render_metrics(ctx: WidgetContext) -> None:
             with ui.element('div').classes('xt-metric'):
                 label_el = ui.label(label).classes('xt-metric-label')
                 value_el = ui.label(value).classes(f'xt-metric-value {tone}')
-                if key == 'expenses':
+                if key in ('expenses', 'income'):
                     # Hooks for static/charts.js, which updates them when categories are toggled.
-                    label_el.classes('xt-expenses-label')
-                    value_el.classes('xt-expenses-value')
-                    ctx.expenses_label = value_el
+                    label_el.classes(f'xt-{key}-label')
+                    value_el.classes(f'xt-{key}-value')
+                    setattr(ctx, f'{key}_label', value_el)
+
+
+def _render_category_card(ctx: WidgetContext, title: str, expense_type: str, target: str, target_label: str) -> None:
+    if not settings.ENABLE_CHARTS:
+        return
+    _, body = _card(title, ctx.wide)
+    by_category = _category(ctx, expense_type=expense_type)
+    tile = ctx.income_label if expense_type == 'income' else ctx.expenses_label
+    with body:
+        if not by_category:
+            _empty(f'No {target_label.lower()} in this period.')
+        elif settings.LIGHTWEIGHT_CHARTS:
+            charts.render_html(charts.category_donut_html(by_category, format_currency, currency=settings.DEFAULT_CURRENCY,
+                                                          target=target, target_label=target_label))
+        else:
+            charts.render_expenses_by_category_pie(by_category=by_category, expenses_label=tile, format_currency=format_currency)
 
 
 def render_category(ctx: WidgetContext) -> None:
-    if not settings.ENABLE_CHARTS:
-        return
-    _, body = _card('Spending by category', ctx.wide)
-    by_category = _category(ctx)
-    with body:
-        if not by_category:
-            _empty('No expenses in this period.')
-        elif settings.LIGHTWEIGHT_CHARTS:
-            charts.render_html(charts.category_donut_html(by_category, format_currency, currency=settings.DEFAULT_CURRENCY))
-        else:
-            charts.render_expenses_by_category_pie(by_category=by_category, expenses_label=ctx.expenses_label, format_currency=format_currency)
+    _render_category_card(ctx, 'Spending by category', 'expense', 'expenses', 'Expenses')
+
+
+def render_income_category(ctx: WidgetContext) -> None:
+    _render_category_card(ctx, 'Income by category', 'income', 'income', 'Income')
 
 
 def render_spending(ctx: WidgetContext) -> None:
@@ -259,6 +271,7 @@ def render_weekday(ctx: WidgetContext) -> None:
 WIDGETS: dict[str, Widget] = {
     'metrics': Widget('Totals', True, render_metrics, lambda period: True),
     'category': Widget('Spending by category', True, render_category),
+    'income_category': Widget('Income by category', True, render_income_category),
     'spending': Widget('Daily / monthly spending', True, render_spending, lambda period: period.month is None),
     'recent': Widget('Recent transactions', True, render_recent, lambda period: True),
     'forecast': Widget('Forecast', False, render_forecast),

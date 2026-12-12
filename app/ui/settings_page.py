@@ -1,7 +1,10 @@
+import asyncio
+
 from nicegui import ui
 from app.core.config import settings, save_user_settings
 from app.ui.layout import theme, page_title
 from app.ui.category_icons import ICON_CHOICES, PALETTE, category_style
+from app.services.llm_factory import check_ai_connection
 
 
 def edit_category_style(name: str, on_saved) -> None:
@@ -204,7 +207,7 @@ def settings_page():
                 openai_model = ui.input(
                     label='OpenAI Model',
                     value=settings.OPENAI_MODEL,
-                    placeholder='e.g. gpt-4o-mini'
+                    placeholder='e.g. gpt-4.1-mini'
                 ).classes('w-full') \
                  .bind_visibility_from(ai_provider, 'value', backward=lambda v: v == 'openai')
                 with openai_model:
@@ -218,6 +221,24 @@ def settings_page():
                  .bind_visibility_from(ai_provider, 'value', backward=lambda v: v == 'gemini')
                 with gemini_model:
                     ui.tooltip('Model name used for Gemini calls.').props('anchor="bottom left" self="top left"')
+
+            async def test_connection():
+                provider = ai_provider.value
+                key = openai_key.value if provider == 'openai' else google_key.value
+                model = openai_model.value if provider == 'openai' else gemini_model.value
+                test_btn.props('loading')
+                try:
+                    message = await asyncio.to_thread(check_ai_connection, provider, key, model)
+                    ui.notify(message, type='positive')
+                except ValueError as exc:
+                    ui.notify(str(exc), type='negative', timeout=8000)
+                finally:
+                    test_btn.props(remove='loading')
+
+            test_btn = ui.button('Test connection', icon='wifi_tethering', on_click=test_connection) \
+                .props('flat no-caps').classes('text-blue-600 self-start')
+            with test_btn:
+                ui.tooltip('Sends one tiny request with the key and model above (not yet saved) to check they work.')
 
         # --- App Constants (Lists) ---
         with ui.card().classes('w-full p-5 gap-4'):

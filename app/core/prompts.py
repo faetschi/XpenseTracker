@@ -6,7 +6,8 @@ def receipt_analysis_prompt() -> str:
     categories_str = ", ".join(settings.EXPENSE_CATEGORIES)
     return f"""
 Analyze this receipt image. Extract the following fields in JSON format:
-'date' (DD.MM.YYYY),
+'date' (purchase date as DD.MM.YYYY, copied exactly from the receipt with its 4-digit year; on card-payment
+lines the date can sit between slashes, e.g. ".../24.03.2024/08:41:52/07" means 24.03.2024, not 2007),
 'total_amount' (float),
 'currency' (ISO code),
     - 'category' (guess based on items: {categories_str}),
