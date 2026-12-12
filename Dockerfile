@@ -4,14 +4,19 @@ WORKDIR /app
 
 COPY requirements.txt .
 
-RUN pip install --no-cache-dir -r requirements.txt
+# Also precompile optimized (.opt-1.pyc) bytecode: a compose file that still sets PYTHONOPTIMIZE=1 together with
+# PYTHONDONTWRITEBYTECODE=1 would otherwise recompile every library from source on each start (~5x slower imports).
+RUN pip install --no-cache-dir -r requirements.txt \
+    && python -O -m compileall -q /usr/local/lib/python3.11
 
 COPY . .
 
-RUN python -m compileall -q /app
+RUN python -m compileall -q /app && python -O -m compileall -q /app
 
 ENV PYTHONPATH=/app
 ENV PYTHONUNBUFFERED=1
+# Sessions live in the data volume, so logins survive image updates even with an older compose file.
+ENV NICEGUI_STORAGE_PATH=/app/app/data/.nicegui
 
 EXPOSE 8501
 
