@@ -1,17 +1,99 @@
 from nicegui import ui
 from app.core.config import settings, save_user_settings
 from app.ui.layout import theme, page_title
+from app.ui.category_icons import ICON_CHOICES, PALETTE, category_style
+
+
+def edit_category_style(name: str, on_saved) -> None:
+    """Sheet to pick a category's symbol and color; saves immediately on Done."""
+    current_icon, current_color = category_style(name)
+    state = {'icon': current_icon, 'color': current_color}
+
+    with ui.dialog() as dialog, ui.card().classes('w-full max-w-md p-5 gap-3'):
+        def done():
+            styles = dict(settings.CATEGORY_STYLES or {})
+            styles[name] = dict(state)
+            settings.CATEGORY_STYLES = styles
+            save_user_settings({'CATEGORY_STYLES': styles})
+            on_saved()
+            dialog.close()
+
+        def reset():
+            styles = dict(settings.CATEGORY_STYLES or {})
+            styles.pop(name, None)
+            settings.CATEGORY_STYLES = styles
+            save_user_settings({'CATEGORY_STYLES': styles})
+            on_saved()
+            dialog.close()
+
+        with ui.row().classes('w-full items-center justify-between no-wrap'):
+            ui.button('Cancel', on_click=dialog.close).props('flat dense no-caps').classes('text-blue-600')
+            ui.label(name).classes('text-base font-semibold truncate')
+            ui.button('Done', on_click=done).props('flat dense no-caps').classes('text-blue-600')
+
+        with ui.row().classes('w-full justify-center py-2'):
+            preview = ui.icon(state['icon']).classes('xt-style-preview')
+
+        swatches = ui.element('div').classes('xt-swatches')
+        search = ui.input(placeholder='Search symbols').props('dense clearable debounce=200').classes('w-full')
+        with search.add_slot('prepend'):
+            ui.icon('search')
+        grid = ui.element('div').classes('xt-icon-grid')
+        with ui.row().classes('w-full items-center gap-2 no-wrap'):
+            custom = ui.input(placeholder='Or type any Material icon name').props('dense').classes('flex-1')
+            ui.link('Browse', 'https://fonts.google.com/icons?icon.set=Material+Icons', new_tab=True) \
+                .classes('text-blue-600 no-underline text-sm font-medium')
+        ui.button('Reset to default', on_click=reset).props('flat dense no-caps').classes('text-red-600 self-center')
+
+        def refresh_preview():
+            preview.name = state['icon']
+            preview.style(f'background:{state["color"]}')
+            draw_swatches()
+            draw_grid()
+
+        def pick_color(color):
+            state['color'] = color
+            refresh_preview()
+
+        def pick_icon(icon):
+            state['icon'] = icon
+            refresh_preview()
+
+        def draw_swatches():
+            swatches.clear()
+            with swatches:
+                for color in PALETTE:
+                    ui.element('button').classes('xt-swatch' + (' is-selected' if color == state['color'] else '')) \
+                        .style(f'background:{color}').props(f'type=button aria-label="Color {color}"') \
+                        .on('click', lambda _, c=color: pick_color(c))
+
+        def draw_grid():
+            needle = (search.value or '').strip().lower().replace(' ', '_')
+            grid.clear()
+            with grid:
+                for icon in [i for i in ICON_CHOICES if needle in i] or ICON_CHOICES:
+                    ui.button(icon=icon, on_click=lambda i=icon: pick_icon(i)) \
+                        .props(f'flat round aria-label="{icon}" title="{icon.replace("_", " ")}"') \
+                        .classes('xt-icon-choice' + (' is-selected' if icon == state['icon'] else ''))
+
+        search.on_value_change(lambda _: draw_grid())
+        custom.on('keydown.enter', lambda: custom.value and pick_icon(custom.value.strip().lower().replace(' ', '_')))
+        custom.on('blur', lambda: custom.value and pick_icon(custom.value.strip().lower().replace(' ', '_')))
+        refresh_preview()
+    dialog.open()
+
 
 class ListEditor:
-    def __init__(self, label, initial_items):
+    def __init__(self, label, initial_items, styled: bool = False):
         self.items = list(initial_items) # Copy
         self.label = label
+        self.styled = styled
         
     def render(self):
         with ui.column().classes('w-full gap-2 p-3 rounded-xl bg-gray-50'):
             with ui.row().classes('w-full justify-between items-center'):
                 ui.label(self.label).classes('text-sm font-semibold')
-                ui.label('Drag to reorder').classes('xt-caption')
+                ui.label('Tap a symbol to change it · drag to reorder' if self.styled else 'Drag to reorder').classes('xt-caption')
             
             # Container for sortable items
             self.chip_container = ui.element('div').classes('w-full gap-2 flex flex-wrap items-center')
@@ -54,7 +136,15 @@ class ListEditor:
         with self.chip_container:
             for item in self.items:
                 # Chip-like styling
-                with ui.element('div').classes('flex items-center gap-1 bg-blue-100 rounded-full pl-3 pr-1 py-1 cursor-move select-none hover:bg-blue-200 transition-colors'):
+                with ui.element('div').classes('flex items-center gap-1 bg-blue-100 rounded-full pl-3 pr-1 py-1 cursor-move select-none hover:bg-blue-200 transition-colors'
+                                               + (' xt-chip-styled' if self.styled else '')):
+                    if self.styled:
+                        icon, color = category_style(item)
+                        # A real <button>: Quasar marks q-icon aria-hidden, so the icon alone is not reachable.
+                        with ui.element('button').classes('xt-cat-icon cursor-pointer border-0 p-0').style(f'background:{color}') \
+                                .props(f'type=button aria-label="Change symbol for {item}"') \
+                                .on('click', lambda _, val=item: edit_category_style(val, self.update_chips)):
+                            ui.icon(icon).classes('text-white text-[15px]')
                     ui.label(item).classes('text-blue-900 text-sm font-medium')
                     ui.icon('close').classes('cursor-pointer text-red-500 hover:text-red-700 text-xs ml-1') \
                         .on('click', lambda _, val=item: self.remove_item(val))
@@ -134,10 +224,10 @@ def settings_page():
             ui.label('Categories & currencies').classes('xt-section-title')
             ui.label('Options shown in the category and currency pickers.').classes('xt-caption -mt-3')
 
-            expense_cats_editor = ListEditor('Expense Categories', settings.EXPENSE_CATEGORIES)
+            expense_cats_editor = ListEditor('Expense Categories', settings.EXPENSE_CATEGORIES, styled=True)
             expense_cats_editor.render()
             
-            income_cats_editor = ListEditor('Income Categories', settings.INCOME_CATEGORIES)
+            income_cats_editor = ListEditor('Income Categories', settings.INCOME_CATEGORIES, styled=True)
             income_cats_editor.render()
             
             currencies_editor = ListEditor('Currencies', settings.CURRENCIES)

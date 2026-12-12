@@ -4,7 +4,7 @@ from typing import Any, Callable
 
 from nicegui import ui
 
-from app.ui.layout import PALETTE
+from app.ui.category_icons import category_style
 
 from .plotly_utils import js_emit_visible_legend_labels, with_static_config
 
@@ -12,7 +12,7 @@ from .plotly_utils import js_emit_visible_legend_labels, with_static_config
 def render_expenses_by_category_pie(
     *,
     by_category: dict[str, float] | None,
-    expenses_label: ui.label,
+    expenses_label: ui.label | None,
     format_currency: Callable[[Any], str],
 ) -> None:
     """Render an expenses-by-category pie chart and keep the Expenses card in sync.
@@ -31,7 +31,7 @@ def render_expenses_by_category_pie(
         values=list(by_category.values()),
         hole=0.6,
         sort=True,
-        marker=dict(colors=PALETTE, line=dict(width=0)),
+        marker=dict(colors=[category_style(name)[1] for name in by_category], line=dict(width=0)),
         textinfo='percent',
     ))
     fig.update_layout(
@@ -43,6 +43,8 @@ def render_expenses_by_category_pie(
     chart = ui.plotly(with_static_config(fig)).classes('w-full h-80')
 
     def update_expenses_for_visible_labels(visible_labels: set[str]) -> None:
+        if expenses_label is None:  # Totals widget hidden or placed after this chart
+            return
         visible_total = sum(amount for category, amount in by_category.items() if str(category) in visible_labels)
         expenses_label.text = format_currency(visible_total)
         expenses_label.update()

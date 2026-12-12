@@ -1,10 +1,10 @@
 import os
-import zlib
 from typing import Callable, Optional
 
 from nicegui import ui, app
 from app.core.config import settings
 from app.utils.formatting import format_currency
+from app.ui.category_icons import category_style
 
 NAV_LINKS = [
     ('Dashboard', '/', 'space_dashboard', 'dashboard'),
@@ -13,10 +13,8 @@ NAV_LINKS = [
     ('Settings', '/settings', 'settings', 'settings'),
 ]
 
-# iOS system palette, used for category badges and chart series
-PALETTE = ['#007aff', '#34c759', '#ff9500', '#af52de', '#ff2d55', '#5ac8fa', '#5856d6', '#ffcc00', '#ff3b30', '#00c7be', '#a2845e', '#8e8e93']
-
-_CSS_VERSION = int(os.path.getmtime(os.path.join(os.path.dirname(__file__), 'static', 'styles.css')))
+_STATIC_DIR = os.path.join(os.path.dirname(__file__), 'static')
+_CSS_VERSION = int(max(os.path.getmtime(os.path.join(_STATIC_DIR, name)) for name in ('styles.css', 'charts.js')))
 
 HEAD_HTML = f'''
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -26,11 +24,8 @@ HEAD_HTML = f'''
 <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="/ui/static/styles.css?v={_CSS_VERSION}">
+<script src="/ui/static/charts.js?v={_CSS_VERSION}" defer></script>
 '''
-
-
-def category_color(name: str) -> str:
-    return PALETTE[zlib.crc32((name or '').encode()) % len(PALETTE)]
 
 
 def apply_theme_mode() -> None:
@@ -84,7 +79,7 @@ def page_title(text: str) -> None:
 def transaction_row(expense, on_click: Optional[Callable] = None) -> None:
     """One inset-list row: category badge, category + date/description, signed amount."""
     etype = getattr(expense, 'type', 'expense')
-    sign, tone = {'income': ('+', 'xt-pos'), 'transfer': ('↔ ', 'xt-xfer')}.get(etype, ('−', ''))
+    sign, tone = {'income': ('+', 'xt-pos'), 'transfer': ('↔ ', 'xt-xfer')}.get(etype, ('−', 'xt-neg'))
     subtitle = expense.date.strftime('%d.%m.%Y')
     if expense.description:
         subtitle += f' · {expense.description}'
@@ -93,8 +88,8 @@ def transaction_row(expense, on_click: Optional[Callable] = None) -> None:
     if on_click:
         row.on('click', on_click)
     with row:
-        ui.label((expense.category or '?')[:1].upper()).classes('xt-row-icon') \
-            .style(f'background:{category_color(expense.category)}')
+        icon, color = category_style(expense.category)
+        ui.icon(icon).classes('xt-row-icon').style(f'background:{color}')
         with ui.element('div').classes('xt-row-main'):
             ui.label(expense.category).classes('xt-row-title')
             ui.label(subtitle).classes('xt-row-sub')

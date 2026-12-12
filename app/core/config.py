@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     # Dashboard Settings
     DASHBOARD_YEARS_LOOKBACK: int = 10 # list of available years
     DASHBOARD_CACHE_TTL_SECONDS: int = 30
+    DASHBOARD_WIDGETS: list[dict] = []  # [{"id": ..., "on": bool}] in display order; empty = defaults
+    DASHBOARD_TREND: str = "avg3"  # all-year trend line: off, avg3, cumulative
+    CATEGORY_STYLES: dict[str, dict] = {}  # {"Lebensmittel": {"icon": "shopping_cart", "color": "#34c759"}}
 
     # File Upload Settings
     UPLOAD_RETENTION_MINUTES: int = 1440
@@ -83,7 +86,8 @@ USER_SETTINGS_KEYS = {
     "AI_PROVIDER", "OPENAI_MODEL", "GEMINI_MODEL", "EXPENSE_CATEGORIES", "INCOME_CATEGORIES",
     "CURRENCIES", "DEFAULT_CURRENCY", "THEME_MODE", "DASHBOARD_YEARS_LOOKBACK",
     "UPLOAD_RETENTION_MINUTES", "ENABLE_CHARTS", "LIGHTWEIGHT_CHARTS",
-    "BANK_RECURRING_MAPPINGS", "BANK_AI_AUTO_MAPPING",
+    "BANK_RECURRING_MAPPINGS", "BANK_AI_AUTO_MAPPING", "DASHBOARD_WIDGETS", "DASHBOARD_TREND",
+    "CATEGORY_STYLES",
 }
 
 

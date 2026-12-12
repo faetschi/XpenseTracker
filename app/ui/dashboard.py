@@ -4,22 +4,22 @@ from nicegui import ui, app
 from datetime import date
 from app.core.database import SessionLocal
 from app.services.expense_service import ExpenseService
-from app.utils.formatting import format_currency
-from app.core.config import settings
-from app.ui.layout import theme, page_title, transaction_row
-from app.ui import charts
+from app.core.config import settings, save_user_settings
+from app.ui.layout import theme, page_title
+from app.ui.dashboard_widgets import MONTHS, WIDGETS, Period, WidgetContext, card_widths, resolve_layout
 
-MONTHS = {
-    1: 'January', 2: 'February', 3: 'March', 4: 'April', 5: 'May', 6: 'June',
-    7: 'July', 8: 'August', 9: 'September', 10: 'October', 11: 'November', 12: 'December'
-}
+MONTH_OPTIONS = {i + 1: name for i, name in enumerate(MONTHS)}
 
 
 def dashboard_page():
     theme('dashboard')
 
     with ui.column().classes('xt-page'):
-        page_title('Dashboard')
+        with ui.row().classes('w-full items-center justify-between no-wrap'):
+            page_title('Dashboard')
+            ui.button(icon='settings', on_click=lambda: open_customize()) \
+                .props('flat round aria-label="Customize dashboard" title="Customize dashboard"') \
+                .classes('text-gray-500 mt-2')
 
         current_year = date.today().year
         current_month = date.today().month
@@ -82,20 +82,21 @@ def dashboard_page():
             on_filters_change()
 
         with ui.row().classes('w-full items-center gap-2 flex-wrap'):
-            with ui.row().classes('items-center gap-1 flex-nowrap'):
+            with ui.element('div').classes('xt-period'):
                 btn_prev = ui.button(icon='chevron_left', on_click=lambda: change_month(-1)) \
                     .props('flat round dense aria-label="Previous month"').classes('text-blue-600')
-                month_select = ui.select(options=MONTHS, value=initial_month) \
-                    .props('dense options-dense borderless behavior="menu" aria-label="Month"').classes('w-32')
+                month_select = ui.select(options=MONTH_OPTIONS, value=initial_month) \
+                    .props('dense options-dense borderless behavior="menu" aria-label="Month" placeholder="Whole year"') \
+                    .classes('xt-period-month')
+                year_select = ui.select(options=year_options, value=initial_year) \
+                    .props('dense options-dense borderless behavior="menu" aria-label="Year"').classes('xt-period-year')
                 btn_next = ui.button(icon='chevron_right', on_click=lambda: change_month(1)) \
                     .props('flat round dense aria-label="Next month"').classes('text-blue-600')
-            year_select = ui.select(options=year_options, value=initial_year) \
-                .props('dense options-dense borderless behavior="menu" aria-label="Year"').classes('w-24')
             ui.space()
             ui.button('Today', on_click=jump_to_current_date).props('flat dense no-caps').classes('text-blue-600 px-3')
             all_year_switch = ui.switch('All year')
 
-        content = ui.column().classes('w-full gap-4')
+        content = ui.element('div').classes('xt-widgets')
 
         stats_cache: dict[tuple, tuple[float, object]] = {}
 
@@ -111,96 +112,67 @@ def dashboard_page():
             stats_cache[key] = (time.time(), value)
             return value
 
-        def chart_card(title: str):
-            card = ui.card().classes('flex-1 w-full p-5 gap-3 min-w-[280px]')
-            with card:
-                header = ui.row().classes('w-full items-center justify-between no-wrap')
-                with header:
-                    ui.label(title).classes('xt-section-title')
-                body = ui.column().classes('w-full')
-            return header, body
-
-        def render_daily(container, year, month, show_income):
-            daily_data = cached((year, month, 'daily'), lambda db: ExpenseService.get_daily_breakdown(db, year=year, month=month))
-            container.clear()
-            with container:
-                if not any(d['spent'] > 0 for d in daily_data):
-                    ui.label('No expenses this month.').classes('xt-caption')
-                elif settings.LIGHTWEIGHT_CHARTS:
-                    charts.render_html(charts.daily_bars_html(daily_data, format_currency, show_income))
-                else:
-                    charts.render_daily_bar_chart(daily_data=daily_data, format_currency=format_currency, show_income=show_income)
-
         def refresh_dashboard():
             content.clear()
-
-            selected_year = year_select.value
-            selected_month = month_select.value if not all_year_switch.value else None
-
-            summary = cached((selected_year, selected_month), lambda db: ExpenseService.get_summary(db, year=selected_year, month=selected_month))
-            db = SessionLocal()
-            try:
-                expenses = ExpenseService.get_expenses(db, limit=5)
-            finally:
-                db.close()
-
-            balance = summary['balance']
-            savings_rate = (balance / summary['total_income']) * 100 if summary['total_income'] > 0 else 0
+            period = Period(year_select.value, None if all_year_switch.value else month_select.value)
+            summary = cached((period, 'summary'), lambda db: ExpenseService.get_summary(db, year=period.year, month=period.month))
+            ctx = WidgetContext(period=period, summary=summary, load=cached, today=date.today(), refresh=refresh_dashboard)
+            visible = [wid for wid, enabled in resolve_layout(settings.DASHBOARD_WIDGETS) if enabled]
             with content:
-                with ui.element('div').classes('xt-metrics xt-fade-in'):
-                    for label, value, tone in (
-                        ('Income', format_currency(summary['total_income']), ''),
-                        ('Expenses', format_currency(summary['total_spent']), ''),
-                        ('Left over', format_currency(balance), 'xt-pos' if balance >= 0 else 'xt-neg'),
-                        ('Savings rate', f'{savings_rate:.1f}%', 'xt-pos' if savings_rate > 1 else ('xt-neg' if savings_rate < -1 else '')),
-                    ):
-                        with ui.element('div').classes('xt-metric'):
-                            ui.label(label).classes('xt-metric-label')
-                            value_label = ui.label(value).classes(f'xt-metric-value {tone}')
-                            if label == 'Expenses':
-                                expenses_label = value_label
+                for widget_id, wide in zip(visible, card_widths(visible, period)):
+                    ctx.wide = wide
+                    WIDGETS[widget_id].render(ctx)
 
-                if not settings.ENABLE_CHARTS:
-                    pass
-                elif all_year_switch.value:
-                    _, body = chart_card('Income vs. expenses')
-                    monthly_data = cached((selected_year, 'monthly'), lambda db: ExpenseService.get_monthly_breakdown(db, year=selected_year))
-                    with body:
-                        if not any(m['spent'] > 0 or m['income'] > 0 for m in monthly_data):
-                            ui.label('No data for this year.').classes('xt-caption')
-                        elif settings.LIGHTWEIGHT_CHARTS:
-                            charts.render_html(charts.monthly_bars_html(monthly_data, format_currency))
-                        else:
-                            charts.render_monthly_bar_chart(monthly_data=monthly_data, format_currency=format_currency)
-                else:
-                    with ui.row().classes('w-full gap-4 responsive-row'):
-                        _, body = chart_card('Spending by category')
-                        by_category = cached((selected_year, selected_month, 'category'),
-                                             lambda db: ExpenseService.get_category_breakdown(db, year=selected_year, month=selected_month))
-                        with body:
-                            if not by_category:
-                                ui.label('No expenses this month.').classes('xt-caption')
-                            elif settings.LIGHTWEIGHT_CHARTS:
-                                charts.render_html(charts.category_donut_html(by_category, format_currency))
-                            else:
-                                charts.render_expenses_by_category_pie(by_category=by_category, expenses_label=expenses_label, format_currency=format_currency)
+        def open_customize():
+            layout = resolve_layout(settings.DASHBOARD_WIDGETS)
 
-                        header, daily_body = chart_card('Daily spending')
-                        with header:
-                            income_toggle = ui.switch('Income').props('dense')
-                        income_toggle.on_value_change(lambda e: render_daily(daily_body, selected_year, selected_month, e.value))
-                        render_daily(daily_body, selected_year, selected_month, False)
+            def save():
+                settings.DASHBOARD_WIDGETS = [{'id': wid, 'on': on} for wid, on in layout]
+                save_user_settings({'DASHBOARD_WIDGETS': settings.DASHBOARD_WIDGETS})
+                refresh_dashboard()
 
-                with ui.card().classes('w-full p-5 gap-2'):
-                    with ui.row().classes('w-full items-center justify-between'):
-                        ui.label('Recent').classes('xt-section-title')
-                        ui.link('See all', '/history').classes('text-blue-600 no-underline text-sm font-medium')
-                    if expenses:
-                        with ui.element('div').classes('xt-list'):
-                            for expense in expenses:
-                                transaction_row(expense)
-                    else:
-                        ui.label('No transactions yet.').classes('xt-caption')
+            with ui.dialog() as dialog, ui.card().classes('w-full max-w-md p-5 gap-2'):
+                with ui.row().classes('w-full items-center justify-between'):
+                    ui.button('Reset', on_click=lambda: reset()).props('flat dense no-caps').classes('text-blue-600')
+                    ui.label('Customize dashboard').classes('text-base font-semibold')
+                    ui.button('Done', on_click=dialog.close).props('flat dense no-caps').classes('text-blue-600')
+                ui.label('Choose what the dashboard shows and in which order.').classes('xt-caption')
+                rows = ui.column().classes('w-full gap-0')
+
+                def move(index: int, delta: int):
+                    target = index + delta
+                    if 0 <= target < len(layout):
+                        layout[index], layout[target] = layout[target], layout[index]
+                        draw_rows()
+                        save()
+
+                def reset():
+                    layout[:] = resolve_layout([])
+                    draw_rows()
+                    save()
+
+                def toggle(index: int, on: bool):
+                    layout[index] = (layout[index][0], on)
+                    draw_rows()
+                    save()
+
+                def draw_rows():
+                    rows.clear()
+                    with rows:
+                        for index, (wid, on) in enumerate(layout):
+                            with ui.element('div').classes('xt-customize-row w-full' + ('' if on else ' is-off')):
+                                ui.switch(value=on, on_change=lambda e, i=index: toggle(i, e.value)) \
+                                    .props(f'dense aria-label="Show {WIDGETS[wid].title}"')
+                                ui.label(WIDGETS[wid].title).classes('name')
+                                ui.button(icon='keyboard_arrow_up', on_click=lambda i=index: move(i, -1)) \
+                                    .props(f'flat round dense size=sm aria-label="Move {WIDGETS[wid].title} up"') \
+                                    .classes('text-blue-600').set_enabled(index > 0)
+                                ui.button(icon='keyboard_arrow_down', on_click=lambda i=index: move(i, 1)) \
+                                    .props(f'flat round dense size=sm aria-label="Move {WIDGETS[wid].title} down"') \
+                                    .classes('text-blue-600').set_enabled(index < len(layout) - 1)
+
+                draw_rows()
+            dialog.open()
 
         def on_filters_change():
             nonlocal last_month

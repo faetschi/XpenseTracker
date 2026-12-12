@@ -160,6 +160,28 @@ class ExpenseService:
         return {cat: float(amt) for cat, amt in category_stats}
 
     @staticmethod
+    def get_top_descriptions(db: Session, year: int, month: Optional[int] = None, limit: int = 5) -> list[tuple[str, float, int]]:
+        """(description or category, total, count) of the biggest expense sources in the period."""
+        label = func.coalesce(func.nullif(Expense.description, ''), Expense.category)
+        total = func.sum(Expense.amount_eur)
+        rows = db.query(label, total, func.count(Expense.id)).filter(
+            *_period_filters(year, month), Expense.type == 'expense'
+        ).group_by(label).order_by(total.desc()).limit(limit).all()
+        return [(name, float(amount), int(count)) for name, amount, count in rows]
+
+    @staticmethod
+    def get_weekday_totals(db: Session, year: int, month: Optional[int] = None) -> list[float]:
+        """Expense totals per weekday, Monday first."""
+        dow = func.extract('dow', Expense.date)  # 0 = Sunday on SQLite and Postgres
+        rows = db.query(dow, func.sum(Expense.amount_eur)).filter(
+            *_period_filters(year, month), Expense.type == 'expense'
+        ).group_by(dow).all()
+        totals = [0.0] * 7
+        for day, amount in rows:
+            totals[(int(day) + 6) % 7] += float(amount)
+        return totals
+
+    @staticmethod
     def get_monthly_breakdown(db: Session, year: int) -> list[dict]:
         """Returns income, spent, balance for each month of the given year (1-12)."""
         query = db.query(Expense).filter(*_period_filters(year, None))
