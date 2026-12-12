@@ -2,7 +2,7 @@ import base64
 from app.interfaces.scanner import ReceiptScanner
 from app.db.schemas import ExpenseCreate
 from app.core.config import settings
-from app.core.prompts import RECEIPT_ANALYSIS_PROMPT
+from app.core.prompts import receipt_analysis_prompt
 from app.utils.ai_parsing import parse_ai_response
 
 import mimetypes
@@ -32,7 +32,7 @@ class OpenAIScanner(ReceiptScanner):
                 {
                     "role": "user",
                     "content": [
-                        {"type": "text", "text": RECEIPT_ANALYSIS_PROMPT},
+                        {"type": "text", "text": receipt_analysis_prompt()},
                         {
                             "type": "image_url",
                             "image_url": {
@@ -42,8 +42,13 @@ class OpenAIScanner(ReceiptScanner):
                     ],
                 }
             ],
-            max_completion_tokens=500,
+            response_format={"type": "json_object"},
+            # Reasoning models spend part of this budget before answering; unused tokens are not billed.
+            max_completion_tokens=2000,
         )
 
-        content = response.choices[0].message.content
+        choice = response.choices[0]
+        if choice.finish_reason == "length":
+            raise ValueError("AI receipt scan was cut off before finishing")
+        content = choice.message.content
         return parse_ai_response(content, image_path)

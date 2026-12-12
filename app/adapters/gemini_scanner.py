@@ -2,7 +2,7 @@ import PIL.Image
 from app.interfaces.scanner import ReceiptScanner
 from app.db.schemas import ExpenseCreate
 from app.core.config import settings
-from app.core.prompts import RECEIPT_ANALYSIS_PROMPT
+from app.core.prompts import receipt_analysis_prompt
 from app.utils.ai_parsing import parse_ai_response
 
 class GeminiScanner(ReceiptScanner):
@@ -16,7 +16,7 @@ class GeminiScanner(ReceiptScanner):
 
         response = self.client.models.generate_content(
             model=settings.GEMINI_MODEL,
-            contents=[RECEIPT_ANALYSIS_PROMPT, img]
+            contents=[receipt_analysis_prompt(), img]
         )
         
         return parse_ai_response(response.text, image_path)

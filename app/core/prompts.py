@@ -1,31 +1,36 @@
 from app.core.config import settings
 
-categories_str = ", ".join(settings.EXPENSE_CATEGORIES)
-income_categories_str = ", ".join(settings.INCOME_CATEGORIES)
 
-RECEIPT_ANALYSIS_PROMPT = f"""
-Analyze this receipt image. Extract the following fields in JSON format: 
+# Built per call so category edits in Settings apply without a restart.
+def receipt_analysis_prompt() -> str:
+    categories_str = ", ".join(settings.EXPENSE_CATEGORIES)
+    return f"""
+Analyze this receipt image. Extract the following fields in JSON format:
 'date' (DD.MM.YYYY),
-'total_amount' (float), 
-'currency' (ISO code), 
-    - 'category' (guess based on items: {categories_str}), 
-and 'description' (shop name). 
+'total_amount' (float),
+'currency' (ISO code),
+    - 'category' (guess based on items: {categories_str}),
+and 'description' (shop name).
 If the currency is not EUR, return 'UNKNOWN' for the currency field.
-Return ONLY the raw JSON string, no markdown formatting.
+Return ONLY the raw JSON object, no markdown formatting.
 """
 
-BANK_CATEGORY_MAPPING_PROMPT = f"""
+
+def bank_category_mapping_prompt() -> str:
+    categories_str = ", ".join(settings.EXPENSE_CATEGORIES)
+    income_categories_str = ", ".join(settings.INCOME_CATEGORIES)
+    return f"""
 You assign categories for bank transactions.
 Allowed expense categories: {categories_str}
 Allowed income categories: {income_categories_str}
 
-Input is JSON array of objects with fields:
+Input is a JSON array of objects with fields:
 - id (integer)
 - description (string)
 
-Return ONLY a JSON array of objects with fields:
-- id
-- category (must be one of the allowed categories)
+Return ONLY a compact JSON object (no whitespace, no markdown) of the form
+{{"mappings":[{{"id":1,"category":"..."}}]}} with exactly one entry per input id.
+Each category must be one of the allowed categories.
 
 Use transaction description as the primary signal.
 Merchant examples to map consistently:
