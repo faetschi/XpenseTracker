@@ -114,8 +114,9 @@ def add_expense_page():
                                     amount=amount_val,
                                     currency=inputs['currency'].value
                                 )
-                                db = next(get_db())
-                                ExpenseService.create_expense(db, expense_data)
+                                from app.core.database import SessionLocal
+                                with SessionLocal() as db:
+                                    ExpenseService.create_expense(db, expense_data)
                                 remove_receipt(entry)
                                 saved_count += 1
                             except Exception as e:
@@ -314,8 +315,9 @@ def add_expense_page():
                                 amount=amount_val,
                                 currency=currency_select.value
                             )
-                            db = next(get_db())
-                            ExpenseService.create_expense(db, expense_data)
+                            from app.core.database import SessionLocal
+                            with SessionLocal() as db:
+                                ExpenseService.create_expense(db, expense_data)
                             ui.notify('Transaction saved successfully!', type='positive')
                             # Reset
                             desc_input.value = ""
@@ -327,6 +329,8 @@ def add_expense_page():
 
             # --- BANKING TAB ---
             from app.core.config import save_user_settings
+            from app.core.database import SessionLocal
+            from app.utils.bank_csv import mark_duplicates
 
             with ui.tab_panel(banking_tab).classes('p-0'):
                 with ui.card().classes('w-full p-6 shadow-sm'):
@@ -692,20 +696,20 @@ def add_expense_page():
                         }).classes('min-w-[980px] shadow-sm h-[420px] relative z-0')
                     ai_state = {'proposed': {}}
 
+                    def load_existing_keys(db, entries):
+                        dates = [entry.date for entry in entries]
+                        return db.query(
+                            Expense.date, Expense.description, Expense.amount, Expense.type, Expense.currency,
+                        ).filter(Expense.date >= min(dates), Expense.date <= max(dates)).all()
+
                     def refresh_duplicate_flags():
                         if not bank_state['entries']:
                             return
 
-                        db = next(get_db())
-                        for entry in bank_state['entries']:
-                            exists = db.query(Expense).filter(
-                                Expense.date == entry.date,
-                                Expense.type == entry.entry_type,
-                                Expense.description == entry.description,
-                                Expense.amount == entry.amount,
-                                Expense.currency == entry.currency,
-                            ).first()
-                            entry.is_duplicate = bool(exists)
+                        with SessionLocal() as db:
+                            existing = load_existing_keys(db, bank_state['entries'])
+                        for entry, is_duplicate in zip(bank_state['entries'], mark_duplicates(bank_state['entries'], existing)):
+                            entry.is_duplicate = is_duplicate
 
                     def get_entry_by_id(row_id: int):
                         if not row_id:
@@ -871,45 +875,49 @@ def add_expense_page():
                             update_bank_table()
                             return
 
-                        saved_count = 0
+                        entries = bank_state['entries']
+                        to_save = []
                         skipped_duplicates = 0
                         errors = 0
-                        db = next(get_db())
-                        for entry in bank_state['entries']:
+                        with SessionLocal() as db:
+                            if skip_duplicates_toggle.value == 'Skip duplicates':
+                                duplicate_flags = mark_duplicates(entries, load_existing_keys(db, entries))
+                            else:
+                                duplicate_flags = [False] * len(entries)
+
+                            for entry, is_duplicate in zip(entries, duplicate_flags):
+                                if is_duplicate:
+                                    skipped_duplicates += 1
+                                    continue
+                                try:
+                                    to_save.append(ExpenseCreate(
+                                        date=entry.date,
+                                        type=entry.entry_type,
+                                        category=entry.category,
+                                        description=entry.description,
+                                        amount=entry.amount,
+                                        currency=entry.currency,
+                                    ))
+                                except Exception as exc:
+                                    errors += 1
+                                    logger.error(f"Bank CSV row invalid: {exc}")
+
                             try:
-                                if skip_duplicates_toggle.value == 'Skip duplicates':
-                                    exists = db.query(Expense).filter(
-                                        Expense.date == entry.date,
-                                        Expense.type == entry.entry_type,
-                                        Expense.description == entry.description,
-                                        Expense.amount == entry.amount,
-                                        Expense.currency == entry.currency,
-                                    ).first()
-                                    if exists:
-                                        skipped_duplicates += 1
-                                        continue
-
-                                expense_data = ExpenseCreate(
-                                    date=entry.date,
-                                    type=entry.entry_type,
-                                    category=entry.category,
-                                    description=entry.description,
-                                    amount=entry.amount,
-                                    currency=entry.currency,
-                                )
-                                ExpenseService.create_expense(db, expense_data)
-                                saved_count += 1
+                                ExpenseService.create_expenses(db, to_save)
                             except Exception as exc:
-                                errors += 1
+                                db.rollback()
                                 logger.error(f"Bank CSV import failed: {exc}")
+                                ui.notify(f'Import failed, nothing was saved: {exc}', type='negative')
+                                return
 
-                        ui.notify(f'Imported {saved_count} transactions.', type='positive')
+                        ui.notify(f'Imported {len(to_save)} transactions.', type='positive')
                         if skipped_duplicates:
                             ui.notify(f'Skipped {skipped_duplicates} duplicate rows.', type='warning')
                         if errors:
                             ui.notify(f'Failed to import {errors} rows.', type='warning')
 
-                        if bank_state.get('csv_hash'):
+                        # A partially failed import stays re-uploadable; skip-duplicates then picks up the rest.
+                        if bank_state.get('csv_hash') and not errors:
                             history.add(bank_state['csv_hash'])
                             _, history_meta = load_import_history_payload()
                             history_meta[bank_state['csv_hash']] = {

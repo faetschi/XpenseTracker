@@ -43,30 +43,40 @@ def _list_filters(
     return filters
 
 
+def _to_model(expense: ExpenseCreate) -> Expense:
+    # Simplified Logic: No currency conversion.
+    # amount_eur is always equal to amount, and exchange_rate is always 1.0
+    expense.amount_eur = expense.amount
+    expense.exchange_rate = 1.0
+
+    return Expense(
+        date=expense.date,
+        type=expense.type,
+        category=expense.category,
+        description=expense.description,
+        amount=expense.amount,
+        currency=expense.currency,
+        amount_eur=expense.amount_eur,
+        exchange_rate=expense.exchange_rate,
+        receipt_image_path=expense.receipt_image_path,
+        is_verified=expense.is_verified
+    )
+
+
 class ExpenseService:
     @staticmethod
     def create_expense(db: Session, expense: ExpenseCreate) -> Expense:
-        # Simplified Logic: No currency conversion. 
-        # amount_eur is always equal to amount, and exchange_rate is always 1.0
-        expense.amount_eur = expense.amount
-        expense.exchange_rate = 1.0
-
-        db_expense = Expense(
-            date=expense.date,
-            type=expense.type,
-            category=expense.category,
-            description=expense.description,
-            amount=expense.amount,
-            currency=expense.currency,
-            amount_eur=expense.amount_eur,
-            exchange_rate=expense.exchange_rate,
-            receipt_image_path=expense.receipt_image_path,
-            is_verified=expense.is_verified
-        )
+        db_expense = _to_model(expense)
         db.add(db_expense)
         db.commit()
         db.refresh(db_expense)
         return db_expense
+
+    @staticmethod
+    def create_expenses(db: Session, expenses: List[ExpenseCreate]) -> None:
+        """Insert many expenses in a single transaction."""
+        db.add_all([_to_model(expense) for expense in expenses])
+        db.commit()
 
     @staticmethod
     def update_expense(db: Session, expense_id: int, updates: Dict[str, Any]) -> Any:
