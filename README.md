@@ -1,4 +1,4 @@
-# XpenseTracker ðŸ’°
+# XpenseTracker
 
 A self-hosted, Python-based expense and income tracking application with AI receipt scanning.
 
