@@ -19,3 +19,9 @@ tests
 README.md
 Dockerfile
 docker-compose.yaml
+# Local tooling and runtime state
+.playwright-mcp
+.nicegui
+.pytest_cache
+.agents
+
