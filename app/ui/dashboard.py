@@ -2,7 +2,7 @@ import time
 
 from nicegui import ui, app
 from datetime import date
-from app.core.database import get_db
+from app.core.database import SessionLocal
 from app.services.expense_service import ExpenseService
 from app.utils.formatting import format_currency
 from app.core.config import settings
@@ -103,7 +103,7 @@ def dashboard_page():
             hit = stats_cache.get(key)
             if hit and settings.DASHBOARD_CACHE_TTL_SECONDS > 0 and time.time() - hit[0] <= settings.DASHBOARD_CACHE_TTL_SECONDS:
                 return hit[1]
-            db = next(get_db())
+            db = SessionLocal()
             try:
                 value = loader(db)
             finally:
@@ -138,7 +138,7 @@ def dashboard_page():
             selected_month = month_select.value if not all_year_switch.value else None
 
             summary = cached((selected_year, selected_month), lambda db: ExpenseService.get_summary(db, year=selected_year, month=selected_month))
-            db = next(get_db())
+            db = SessionLocal()
             try:
                 expenses = ExpenseService.get_expenses(db, limit=5)
             finally:

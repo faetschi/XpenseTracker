@@ -1,7 +1,7 @@
 from nicegui import ui
 from datetime import date, datetime, timedelta
 from typing import Optional
-from app.core.database import get_db
+from app.core.database import SessionLocal
 from app.services.expense_service import ExpenseService
 from app.db.models import Expense
 from app.utils.formatting import format_currency
@@ -83,7 +83,7 @@ async def history_page():
             else:
                 return
 
-            db = next(get_db())
+            db = SessionLocal()
             try:
                 updated = ExpenseService.update_expense(db, row_id, updates)
                 if updated:
@@ -109,7 +109,7 @@ async def history_page():
             detail = f"{category} · {format_currency(amount_eur)}" if category and amount_eur else ''
             if not await confirm(f"Delete this {expense_type or 'transaction'}?", detail):
                 return False
-            db = next(get_db())
+            db = SessionLocal()
             try:
                 deleted = ExpenseService.delete_expense(db, expense_id)
             finally:
@@ -168,7 +168,7 @@ async def history_page():
                             'currency': currency_select.value
                         }
 
-                        db = next(get_db())
+                        db = SessionLocal()
                         try:
                             updated = ExpenseService.update_expense(db, expense.id, updates)
                         finally:
@@ -229,7 +229,7 @@ async def history_page():
                 if not await confirm(f'Delete {len(ids)} transactions?', 'This cannot be undone.'):
                     return
 
-                db = next(get_db())
+                db = SessionLocal()
                 try:
                     db.query(Expense).filter(Expense.id.in_(ids)).delete(synchronize_session=False)
                     db.commit()
@@ -328,7 +328,7 @@ async def history_page():
                 search=search_input.value.strip() if search_input.value else None,
             )
 
-            db = next(get_db())
+            db = SessionLocal()
             try:
                 total = ExpenseService.count_expenses_filtered(db, **filters)
                 max_page = max(1, (total + page_size - 1) // page_size)

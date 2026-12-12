@@ -1,16 +1,16 @@
 from nicegui import ui
 from datetime import date, datetime
 from decimal import Decimal
-from app.core.database import get_db
+from app.core.database import SessionLocal
 from app.services.expense_service import ExpenseService
 from app.services.receipt_service import ReceiptService
 from app.services.bank_ai_service import map_bank_categories, apply_recurring_mappings_to_entries
 from app.db.models import Expense
 from app.db.schemas import ExpenseCreate
-from app.core.config import settings, USER_SETTINGS_PATH
+from app.core.config import settings, save_user_settings
 from app.ui.layout import theme, page_title
 from app.utils.logger import get_logger
-from app.utils.bank_csv import parse_easybank_csv
+from app.utils.bank_csv import parse_easybank_csv, mark_duplicates
 import io
 import os
 import asyncio
@@ -115,7 +115,6 @@ def add_expense_page():
                                     amount=amount_val,
                                     currency=inputs['currency'].value
                                 )
-                                from app.core.database import SessionLocal
                                 with SessionLocal() as db:
                                     ExpenseService.create_expense(db, expense_data)
                                 remove_receipt(entry)
@@ -318,7 +317,6 @@ def add_expense_page():
                                 amount=amount_val,
                                 currency=currency_select.value
                             )
-                            from app.core.database import SessionLocal
                             with SessionLocal() as db:
                                 ExpenseService.create_expense(db, expense_data)
                             ui.notify('Transaction saved successfully!', type='positive')
@@ -331,10 +329,6 @@ def add_expense_page():
                     ui.button('Save', on_click=save_manual).props('unelevated color=primary').classes('mt-4 w-full py-2')
 
             # --- BANKING TAB ---
-            from app.core.config import save_user_settings
-            from app.core.database import SessionLocal
-            from app.utils.bank_csv import mark_duplicates
-
             with ui.tab_panel(banking_tab).classes('p-0'):
                 with ui.card().classes('w-full p-6 shadow-sm'):
                     with ui.row().classes('w-full items-center justify-between sticky top-0 z-20 bg-white dark:bg-slate-900 py-1 mb-2'):

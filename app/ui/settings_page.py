@@ -1,8 +1,6 @@
 from nicegui import ui
-from app.core.config import settings, USER_SETTINGS_PATH
+from app.core.config import settings, save_user_settings
 from app.ui.layout import theme, page_title
-import json
-import os
 
 class ListEditor:
     def __init__(self, label, initial_items):
@@ -221,7 +219,6 @@ def settings_page():
                 
                 # Persist to user_settings.json (JSON is better suited for complex data types and user prefs)
                 # NOTE: API keys are excluded here to prevent saving secrets to this file.
-                from app.core.config import save_user_settings
                 save_user_settings({
                     "AI_PROVIDER": settings.AI_PROVIDER,
                     "OPENAI_MODEL": settings.OPENAI_MODEL,
