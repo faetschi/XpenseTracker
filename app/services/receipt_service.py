@@ -12,7 +12,13 @@ import asyncio
 # Register HEIF opener
 pillow_heif.register_heif_opener()
 
+# ~40 MP covers phone cameras; larger images would not fit in the Pi's 350 MB container.
+Image.MAX_IMAGE_PIXELS = 40_000_000
+
 logger = get_logger(__name__)
+
+# Strong references so fire-and-forget tasks are not garbage-collected mid-run.
+_background_tasks: set = set()
 
 class ReceiptService:
     UPLOAD_DIR = "app/data/uploads"
@@ -77,7 +83,9 @@ class ReceiptService:
             os.makedirs(ReceiptService.UPLOAD_DIR, exist_ok=True)
 
             # Cleanup old files in background to not block the request
-            asyncio.create_task(asyncio.to_thread(ReceiptService.cleanup_old_uploads))
+            task = asyncio.create_task(asyncio.to_thread(ReceiptService.cleanup_old_uploads))
+            _background_tasks.add(task)
+            task.add_done_callback(_background_tasks.discard)
 
             # Extract content bytes
             content = None
@@ -95,62 +103,65 @@ class ReceiptService:
                 logger.error("Upload content missing")
                 raise ValueError("Upload content missing")
 
-            # Validate image using PIL (this protects against non-image uploads)
-            try:
-                img = Image.open(io.BytesIO(content))
-                img.verify()  # verify checks integrity
-            except Exception as img_err:
-                logger.error("Uploaded file is not a valid image", exc_info=True)
-                raise ValueError("Uploaded file is not a valid image")
-
-            # Decide on extension
-            timestamp = int(datetime.now().timestamp())
-            name_part = original_filename or 'unknown'
-            _, ext = os.path.splitext(name_part)
-            if not ext or not ReceiptService._is_allowed_extension(ext):
-                # Default to .jpg
-                ext = '.jpg'
-
-            # Use safe filename
-            filename = ReceiptService._safe_filename(name_part, ext)
-            file_path = os.path.join(ReceiptService.UPLOAD_DIR, filename)
-            logger.info(f"Saving receipt to {file_path} (original: {original_filename})")
-
-            # Re-open image properly (note: verify() leaves file in an unusable state)
-            image = Image.open(io.BytesIO(content)).convert('RGB')
-
-            # Resize image to save RAM during processing
-            try:
-                max_size = settings.RECEIPT_MAX_SIZE_PX
-                if image.width > max_size or image.height > max_size:
-                    logger.info(f"Resizing image from {image.size} to max {max_size}px...")
-                    image.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
-            except Exception as resize_err:
-                logger.warning(f"Image resizing failed: {resize_err}")
-
-            # Normalize HEIC/HEIF or other formats to JPEG for consistent handling
-            out_ext = ext.lower()
-            if out_ext in ('.heic', '.heif'):
-                out_ext = '.jpg'
-                filename = os.path.splitext(filename)[0] + out_ext
-                file_path = os.path.join(ReceiptService.UPLOAD_DIR, filename)
-
-            # Save processed image (JPEG by default)
-            try:
-                save_kwargs = {}
-                if out_ext in ('.jpg', '.jpeg'):
-                    save_kwargs.update({'format': 'JPEG', 'quality': settings.RECEIPT_JPEG_QUALITY, 'optimize': True})
-                image.save(file_path, **save_kwargs)
-            except Exception as save_err:
-                logger.error(f"Failed to save processed image: {save_err}", exc_info=True)
-                raise
-
-            return file_path
+            # Pillow work is CPU-bound; off the event loop so other clients stay responsive.
+            return await asyncio.to_thread(ReceiptService._store_image, content, original_filename)
 
         except Exception:
             logger.error("Error processing receipt", exc_info=True)
             raise
 
+    @staticmethod
+    def _store_image(content: bytes, original_filename: str = None) -> str:
+        # Validate image using PIL (this protects against non-image uploads and decompression bombs)
+        try:
+            img = Image.open(io.BytesIO(content))
+            img.verify()  # verify checks integrity
+        except Exception:
+            logger.error("Uploaded file is not a valid image", exc_info=True)
+            raise ValueError("Uploaded file is not a valid image")
+
+        # Decide on extension
+        name_part = original_filename or 'unknown'
+        _, ext = os.path.splitext(name_part)
+        if not ext or not ReceiptService._is_allowed_extension(ext):
+            # Default to .jpg
+            ext = '.jpg'
+
+        # Use safe filename
+        filename = ReceiptService._safe_filename(name_part, ext)
+
+        # Normalize HEIC/HEIF or other formats to JPEG for consistent handling
+        out_ext = ext.lower()
+        if out_ext in ('.heic', '.heif'):
+            out_ext = '.jpg'
+            filename = os.path.splitext(filename)[0] + out_ext
+        file_path = os.path.join(ReceiptService.UPLOAD_DIR, filename)
+        logger.info(f"Saving receipt to {file_path} (original: {original_filename})")
+
+        # Re-open image properly (note: verify() leaves file in an unusable state)
+        with Image.open(io.BytesIO(content)) as image:
+            max_size = settings.RECEIPT_MAX_SIZE_PX
+            # Shrink before converting so the full-size RGB copy is never allocated; draft() lets JPEG decode at reduced scale.
+            image.draft('RGB', (max_size, max_size))
+            try:
+                if image.width > max_size or image.height > max_size:
+                    logger.info(f"Resizing image from {image.size} to max {max_size}px...")
+                    image.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
+            except Exception as resize_err:
+                logger.warning(f"Image resizing failed: {resize_err}")
+            rgb_image = image.convert('RGB')
+
+        # Save processed image (JPEG by default)
+        try:
+            save_kwargs = {}
+            if out_ext in ('.jpg', '.jpeg'):
+                save_kwargs.update({'format': 'JPEG', 'quality': settings.RECEIPT_JPEG_QUALITY})
+            rgb_image.save(file_path, **save_kwargs)
+        except Exception as save_err:
+            logger.error(f"Failed to save processed image: {save_err}", exc_info=True)
+            raise
+
+        return file_path
     @staticmethod
     async def scan_receipt(file_path: str):
         """Run AI scan for a given file path."""
