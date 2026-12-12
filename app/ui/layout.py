@@ -1,82 +1,103 @@
+import os
+import zlib
+from typing import Callable, Optional
+
 from nicegui import ui, app
 from app.core.config import settings
+from app.utils.formatting import format_currency
 
-def nav_link(label: str, link: str, icon: str, active: bool = False, on_click=None, extra_classes: str = ''):
-    """Helper to create consistent navigation links in the header (desktop + drawer)."""
-    base_classes = 'flex items-center gap-2 px-4 py-2 rounded-lg transition-colors duration-200 no-underline'
-    active_classes = 'text-blue-600 bg-blue-50 font-semibold dark:text-blue-400 dark:bg-blue-900'
-    inactive_classes = 'text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white'
+NAV_LINKS = [
+    ('Dashboard', '/', 'space_dashboard', 'dashboard'),
+    ('Add', '/add', 'add_circle', 'add_expense'),
+    ('History', '/history', 'receipt_long', 'history'),
+    ('Settings', '/settings', 'settings', 'settings'),
+]
 
-    classes = f"{base_classes} {active_classes if active else inactive_classes} {extra_classes}".strip()
+# iOS system palette, used for category badges and chart series
+PALETTE = ['#007aff', '#34c759', '#ff9500', '#af52de', '#ff2d55', '#5ac8fa', '#5856d6', '#ffcc00', '#ff3b30', '#00c7be', '#a2845e', '#8e8e93']
 
-    link_el = ui.link(target=link).classes(classes)
-    if on_click:
-        link_el.on('click', on_click)
-    with link_el:
-        ui.icon(icon)
-        ui.label(label)
+_CSS_VERSION = int(os.path.getmtime(os.path.join(os.path.dirname(__file__), 'static', 'styles.css')))
 
-def theme(current_page: str = None):
-    """Applies the common layout (Header) to the page."""
-    
-    # Apply Theme Mode
+HEAD_HTML = f'''
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="/ui/static/styles.css?v={_CSS_VERSION}">
+'''
+
+
+def category_color(name: str) -> str:
+    return PALETTE[zlib.crc32((name or '').encode()) % len(PALETTE)]
+
+
+def apply_theme_mode() -> None:
     dark = ui.dark_mode()
     if settings.THEME_MODE == 'dark':
         dark.enable()
     elif settings.THEME_MODE == 'light':
         dark.disable()
-    else: # auto
+    else:
         dark.auto()
-    
-    ui.add_head_html('<link rel="stylesheet" href="/ui/static/styles.css">')
+    ui.colors(primary='#007aff', positive='#34c759', negative='#ff3b30', warning='#ff9500', info='#007aff')
+    ui.add_head_html(HEAD_HTML)
 
-    links = [
-        ('Dashboard', '/', 'dashboard', 'dashboard'),
-        ('Add Expense', '/add', 'add_circle', 'add_expense'),
-        ('History', '/history', 'history', 'history'),
-        ('Settings', '/settings', 'settings', 'settings'),
-    ]
 
-    # Mobile/desktop drawer
-    drawer = ui.left_drawer(value=False) \
-        .classes('bg-white dark:bg-slate-900 w-64 p-3 !shadow-none !border-none')
-    with drawer:
-        ui.label('Navigation').classes('text-sm font-semibold text-gray-600 mb-2 dark:text-gray-200')
-        for label, href, icon, key in links:
-            nav_link(label, href, icon, active=(current_page == key), on_click=lambda _, d=drawer: d.toggle(), extra_classes='w-full')
-        
-        ui.separator().classes('my-4')
-        
-        def logout():
-            app.storage.user['authenticated'] = False
-            ui.navigate.to('/login')
-            
-        nav_link('Logout', '/login', 'logout', active=False, on_click=logout, extra_classes='w-full text-red-600 hover:bg-red-50 dark:hover:bg-red-900')
+def logout() -> None:
+    app.storage.user['authenticated'] = False
+    ui.navigate.to('/login')
 
-    # Header
-    with ui.header().classes(
-        'bg-white border-b border-gray-200 text-gray-800 shadow-sm h-auto md:h-16 p-0 px-3 md:px-6 '
-        'flex items-center justify-between flex-wrap gap-3 md:gap-6 sticky top-0 z-50 '
-        'dark:bg-slate-900 dark:border-gray-700 dark:text-white'
-    ):
-        # Logo / Title
-        ### === INFO: NiceGui uses https://fonts.google.com/icons ===
-        with ui.row().classes('items-center gap-2 cursor-pointer').on('click', lambda: ui.navigate.to('/')):
-            ui.icon('credit_score', size='md', color='blue-600')
-            ui.label('XpenseTracker').classes('text-xl font-bold text-gray-800 tracking-tight dark:text-white')
 
-        # Desktop navigation
-        with ui.row().classes('desktop-only items-center gap-2'):
-            for label, href, icon, key in links:
-                nav_link(label, href, icon, active=(current_page == key))
-            
-            ui.button(icon='logout', on_click=logout).props('flat round color=red aria-label="Logout" title="Logout"').classes('ml-2')
-            ui.tooltip('Logout')
+def theme(current_page: Optional[str] = None):
+    """Applies the common chrome: translucent header (desktop nav) and a bottom tab bar on phones."""
+    apply_theme_mode()
 
-        # Mobile menu button
-        ui.space().classes('flex-1 mobile-only')
-        ui.button(icon='menu', on_click=lambda: drawer.toggle()).props('flat round dense color=blue aria-label="Open navigation" title="Open navigation"') \
-            .classes('mobile-only')
-    
-    # Page background
-    ui.query('body').classes('bg-gray-50 dark:bg-slate-800')
+    with ui.header(elevated=False).classes('xt-header p-0'):
+        with ui.element('div').classes('xt-header-inner w-full'):
+            with ui.link(target='/').classes('flex items-center gap-2 no-underline'):
+                ui.icon('account_balance_wallet', size='22px').classes('text-blue-600')
+                ui.label('XpenseTracker').classes('xt-brand')
+
+            with ui.element('nav').classes('xt-nav xt-desktop'):
+                for label, href, icon, key in NAV_LINKS:
+                    with ui.link(target=href).classes('is-active' if current_page == key else ''):
+                        ui.icon(icon)
+                        ui.label(label)
+
+            ui.button(icon='logout', on_click=logout) \
+                .props('flat round dense aria-label="Log out" title="Log out"').classes('text-gray-500')
+
+    with ui.footer(elevated=False).classes('xt-tabbar xt-mobile p-0'):
+        with ui.element('nav').classes('xt-tabbar-inner w-full'):
+            for label, href, icon, key in NAV_LINKS:
+                with ui.link(target=href).classes('is-active' if current_page == key else ''):
+                    ui.icon(icon)
+                    ui.label(label)
+
+
+def page_title(text: str) -> None:
+    ui.label(text).classes('xt-title')
+
+
+def transaction_row(expense, on_click: Optional[Callable] = None) -> None:
+    """One inset-list row: category badge, category + date/description, signed amount."""
+    etype = getattr(expense, 'type', 'expense')
+    sign, tone = {'income': ('+', 'xt-pos'), 'transfer': ('↔ ', 'xt-xfer')}.get(etype, ('−', ''))
+    subtitle = expense.date.strftime('%d.%m.%Y')
+    if expense.description:
+        subtitle += f' · {expense.description}'
+
+    row = ui.element('div').classes('xt-row' + (' is-tappable' if on_click else ''))
+    if on_click:
+        row.on('click', on_click)
+    with row:
+        ui.label((expense.category or '?')[:1].upper()).classes('xt-row-icon') \
+            .style(f'background:{category_color(expense.category)}')
+        with ui.element('div').classes('xt-row-main'):
+            ui.label(expense.category).classes('xt-row-title')
+            ui.label(subtitle).classes('xt-row-sub')
+        ui.label(f'{sign}{format_currency(expense.amount_eur)}').classes(f'xt-row-amount {tone}')
+        if on_click:
+            ui.icon('chevron_right').classes('xt-row-chevron')

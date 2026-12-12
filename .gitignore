@@ -8,3 +8,6 @@ uploads/*
 backups/
 quick_start.bat
 scp
+# Local runtime / tooling artifacts
+.nicegui/
+.playwright-mcp/
