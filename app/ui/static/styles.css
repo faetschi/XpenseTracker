@@ -261,7 +261,6 @@ body.body--dark input[type="date"]::-webkit-calendar-picker-indicator { filter: 
     border-radius: 8px;
     color: var(--xt-label) !important;
     text-transform: none;
-    transition: background-color 200ms var(--xt-ease), box-shadow 200ms var(--xt-ease);
 }
 .q-tabs.xt-segmented .q-tab__label { font-size: 13px; font-weight: 500; letter-spacing: -0.01em; }
 .q-tabs.xt-segmented .q-tab--active { background: var(--xt-surface-raised); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04); }
@@ -403,7 +402,7 @@ body.body--dark input[type="date"]::-webkit-calendar-picker-indicator { filter: 
 }
 .q-uploader__header { background: transparent !important; color: var(--xt-label) !important; }
 .receipt-uploader .q-uploader__header-content { justify-content: center !important; padding: 18px 8px !important; }
-.receipt-uploader .q-uploader__header .q-btn { color: var(--xt-blue) !important; }
+.q-uploader__header .q-btn { color: var(--xt-blue) !important; }
 .receipt-uploader .q-uploader__header .q-icon { font-size: 2.2rem !important; }
 .receipt-uploader .q-uploader__title { font-size: 15px !important; font-weight: 600 !important; }
 .receipt-uploader .q-uploader__subtitle { color: var(--xt-label-2); }

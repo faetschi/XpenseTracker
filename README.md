@@ -68,8 +68,9 @@ If using SQLite, the database file will be stored in `app/data/xpensetracker.db`
 
 3.  **Install Dependencies**:
     ```bash
-    pip install -r requirements.txt
+    pip install -r requirements-dev.txt
     ```
+    (`requirements.txt` holds the runtime dependencies only; the Docker image installs just that.)
 
 4.  **Run Tests**:
     <br>

@@ -66,7 +66,7 @@ def add_expense_page():
             manual_tab = ui.tab('Manual')
             banking_tab = ui.tab('Bank CSV')
             
-        with ui.tab_panels(tabs, value=ai_tab).classes('w-full bg-transparent'):
+        with ui.tab_panels(tabs, value=ai_tab, animated=False).classes('w-full bg-transparent'):
             
             # --- AI TAB ---
             with ui.tab_panel(ai_tab).classes('p-0'):
