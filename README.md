@@ -1,14 +1,22 @@
-# XpenseTracker 💰
+# XpenseTracker ðŸ’°
 
 A self-hosted, Python-based expense and income tracking application with AI receipt scanning.
 
-![XpenseTracker Dashboard](docs/dashboard.png)
+![XpenseTracker dashboard on desktop](docs/screenshots/desktop-dashboard.png)
+
+| Dashboard on a phone | History on a phone | Dark mode |
+|---|---|---|
+| <img src="docs/screenshots/readme-mobile-dashboard.png" width="260" alt="Dashboard on a phone"> | <img src="docs/screenshots/readme-mobile-history.png" width="260" alt="History on a phone"> | <img src="docs/screenshots/readme-mobile-dark-dashboard.png" width="260" alt="Dashboard in dark mode"> |
+
+More screens (every page, desktop and phone, light and dark) are in [docs/screenshots](docs/screenshots).
 
 ## Features
 - **Modern UI**  
-  Built with the web-based NiceGui framework.
+  Apple-style, mobile-first design built with NiceGUI: bottom tab bar on phones, light and dark mode.
 - **Financial Dashboard**  
-  Overview of your income, expenses, balance, and savings rate with interactive charts.
+  Income, expenses, balance and savings rate, plus spending and income by category. Tap a category to leave it out of the totals. Optional widgets (forecast, comparison with last month, top places, spending by weekday) can be shown and reordered.
+- **Category Symbols**  
+  Every category has a configurable symbol and colour.
 - **AI Receipt Scanning**  
   Upload a receipt and let AI extract the details automatically.
 - **Income & Expense Tracking**  
