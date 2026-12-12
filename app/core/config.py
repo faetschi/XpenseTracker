@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     RECEIPT_JPEG_QUALITY: int = 75
 
     # SQLite Performance Settings
-    SQLITE_CACHE_SIZE_KB: int = 20000  # Negative value uses KB units in PRAGMA cache_size
+    SQLITE_CACHE_SIZE_KB: int = 4000  # Per connection; negative value uses KB units in PRAGMA cache_size
     SQLITE_MMAP_SIZE_MB: int = 64
     SQLITE_TEMP_STORE: str = "MEMORY"
 
