@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     # Performance Toggles
     INIT_DB_ON_STARTUP: bool = True
     ENABLE_CHARTS: bool = True
-    LIGHTWEIGHT_CHARTS: bool = False
+    LIGHTWEIGHT_CHARTS: bool = True
 
     # UI Settings
     DEFAULT_CURRENCY: str = "EUR"
@@ -77,12 +77,37 @@ import json
 import os
 
 USER_SETTINGS_PATH = "app/data/user_settings.json"
-if os.path.exists(USER_SETTINGS_PATH):
-    try:
-        with open(USER_SETTINGS_PATH, "r") as f:
-            user_data = json.load(f)
-            for key, value in user_data.items():
-                if hasattr(settings, key):
-                    setattr(settings, key, value)
-    except Exception as e:
-        print(f"Failed to load user settings: {e}")
+
+# Only these keys may come from the JSON file, so it can never override secrets or DB settings.
+USER_SETTINGS_KEYS = {
+    "AI_PROVIDER", "OPENAI_MODEL", "GEMINI_MODEL", "EXPENSE_CATEGORIES", "INCOME_CATEGORIES",
+    "CURRENCIES", "DEFAULT_CURRENCY", "THEME_MODE", "DASHBOARD_YEARS_LOOKBACK",
+    "UPLOAD_RETENTION_MINUTES", "ENABLE_CHARTS", "LIGHTWEIGHT_CHARTS",
+    "BANK_RECURRING_MAPPINGS", "BANK_AI_AUTO_MAPPING",
+}
+
+
+def _read_user_settings() -> dict:
+    if not os.path.exists(USER_SETTINGS_PATH):
+        return {}
+    with open(USER_SETTINGS_PATH, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save_user_settings(updates: dict) -> None:
+    """Merge updates into user_settings.json, keeping all other keys, and write it atomically."""
+    data = _read_user_settings()
+    data.update(updates)
+    os.makedirs(os.path.dirname(USER_SETTINGS_PATH), exist_ok=True)
+    tmp_path = USER_SETTINGS_PATH + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    os.replace(tmp_path, USER_SETTINGS_PATH)
+
+
+try:
+    for key, value in _read_user_settings().items():
+        if key in USER_SETTINGS_KEYS:
+            setattr(settings, key, value)
+except Exception as e:
+    print(f"Failed to load user settings: {e}")

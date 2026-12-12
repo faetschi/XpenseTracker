@@ -326,6 +326,8 @@ def add_expense_page():
                     ui.button('Save Transaction', on_click=save_manual, icon='save').classes('mt-6 bg-blue-600 text-white w-full')
 
             # --- BANKING TAB ---
+            from app.core.config import save_user_settings
+
             with ui.tab_panel(banking_tab).classes('p-0'):
                 with ui.card().classes('w-full p-6 shadow-sm'):
                     with ui.row().classes('w-full items-center justify-between sticky top-0 z-20 bg-white dark:bg-slate-900 py-1 mb-2'):
@@ -369,14 +371,7 @@ def add_expense_page():
 
                     def persist_recurring_mappings():
                         try:
-                            os.makedirs(os.path.dirname(USER_SETTINGS_PATH), exist_ok=True)
-                            data = {}
-                            if os.path.exists(USER_SETTINGS_PATH):
-                                with open(USER_SETTINGS_PATH, 'r') as f:
-                                    data = json.load(f)
-                            data['BANK_RECURRING_MAPPINGS'] = bank_state['recurring_mappings']
-                            with open(USER_SETTINGS_PATH, 'w') as f:
-                                json.dump(data, f, ensure_ascii=False, indent=2)
+                            save_user_settings({'BANK_RECURRING_MAPPINGS': bank_state['recurring_mappings']})
                             settings.BANK_RECURRING_MAPPINGS = bank_state['recurring_mappings']
                         except Exception as exc:
                             logger.error(f"Failed to save recurring mappings: {exc}")
@@ -384,14 +379,7 @@ def add_expense_page():
 
                     def persist_ai_auto_mapping():
                         try:
-                            os.makedirs(os.path.dirname(USER_SETTINGS_PATH), exist_ok=True)
-                            data = {}
-                            if os.path.exists(USER_SETTINGS_PATH):
-                                with open(USER_SETTINGS_PATH, 'r') as f:
-                                    data = json.load(f)
-                            data['BANK_AI_AUTO_MAPPING'] = settings.BANK_AI_AUTO_MAPPING
-                            with open(USER_SETTINGS_PATH, 'w') as f:
-                                json.dump(data, f, ensure_ascii=False, indent=2)
+                            save_user_settings({'BANK_AI_AUTO_MAPPING': settings.BANK_AI_AUTO_MAPPING})
                         except Exception as exc:
                             logger.error(f"Failed to save AI auto mapping setting: {exc}")
                             ui.notify(f'Failed to save AI auto mapping setting: {exc}', type='negative')
